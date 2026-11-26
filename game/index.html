@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Senja Sky Run — golden-hour flight over a volcanic archipelago</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #1a1210; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .hidden { display: none !important; }
+
+  /* ---- HUD: warm lit instruments over the 3D view ---- */
+  #hud { position: fixed; inset: 0; pointer-events: none; color: #ffe9c4; text-shadow: 0 1px 6px rgba(0,0,0,.7); }
+  .panel { background: rgba(16, 12, 10, .55); border: 1px solid rgba(255, 178, 102, .45); border-radius: 10px; backdrop-filter: blur(2px); }
+  #hud-left { position: absolute; top: 14px; left: 14px; display: flex; gap: 10px; }
+  .gauge { padding: 8px 14px; text-align: center; min-width: 92px; }
+  .gauge .label { font-size: 11px; letter-spacing: .18em; color: #ffb347; }
+  .gauge .value { font-size: 26px; font-weight: 700; line-height: 1.1; }
+  #hud-right { position: absolute; top: 14px; right: 14px; width: 210px; padding: 10px 14px; }
+  #hud-right .row { display: flex; justify-content: space-between; font-size: 13px; margin: 2px 0; }
+  .bar { height: 8px; background: rgba(255,255,255,.15); border-radius: 4px; overflow: hidden; margin: 2px 0 8px; }
+  .bar > div { height: 100%; background: #7dffb0; border-radius: 4px; }
+  #hud-thr-bar { background: #ffb347; }
+  #hud-score-row { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; }
+  .chip { padding: 8px 14px; font-size: 14px; }
+  .chip b { font-size: 18px; }
+  #hud-warn { position: absolute; top: 96px; left: 50%; transform: translateX(-50%); color: #ff5a3c; font-weight: 800; font-size: 20px; letter-spacing: .06em; animation: blink 0.7s steps(2) infinite; }
+  @keyframes blink { 50% { opacity: .25; } }
+  #hud-msg { position: absolute; bottom: 92px; left: 50%; transform: translateX(-50%); font-size: 17px; font-weight: 600; background: rgba(16,12,10,.6); padding: 8px 18px; border-radius: 20px; transition: opacity .4s; white-space: nowrap; }
+  #hud-help { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); font-size: 12.5px; color: rgba(255,233,196,.85); background: rgba(16,12,10,.45); padding: 6px 14px; border-radius: 14px; white-space: nowrap; }
+  #hud-best { position: absolute; bottom: 12px; left: 14px; font-size: 13px; letter-spacing: .1em; }
+  body.cockpit .gauge .value, body.cockpit .chip b { color: #aef7c0; text-shadow: 0 0 12px rgba(125,255,176,.9), 0 0 3px rgba(125,255,176,.9); }
+  body.cockpit .gauge .label { color: #7dffb0; }
+
+  /* ---- Full screens ---- */
+  .screen { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: linear-gradient(180deg, rgba(26,10,8,.55), rgba(26,10,8,.78)); color: #ffe9c4; text-align: center; }
+  .card { max-width: 640px; padding: 34px 44px; }
+  .card h1 { font-size: 56px; margin: 0 0 4px; letter-spacing: .02em; color: #ffd27a; text-shadow: 0 2px 24px rgba(255,140,60,.55); }
+  .card h2 { font-size: 40px; margin: 0 0 10px; color: #ffd27a; }
+  .card .tag { font-size: 17px; color: #ffb347; margin-bottom: 18px; }
+  .card p { font-size: 16px; line-height: 1.55; }
+  .missions { text-align: left; margin: 18px auto; display: inline-block; font-size: 15px; line-height: 1.9; }
+  .missions b { color: #7dffb0; }
+  .keys { font-size: 13.5px; color: rgba(255,233,196,.85); line-height: 1.9; }
+  .cta { margin-top: 20px; font-size: 18px; font-weight: 700; color: #1a1210; background: #ffb347; display: inline-block; padding: 12px 26px; border-radius: 26px; }
+  #crash-cause { font-size: 19px; line-height: 1.5; }
+  .score-row { display: flex; justify-content: space-between; gap: 40px; font-size: 17px; padding: 6px 0; border-bottom: 1px solid rgba(255,178,102,.25); }
+  .score-row:last-child { border-bottom: none; }
+  #score-lines { text-align: left; margin: 16px 0; }
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="Senja Sky Run: fly a bush plane over a volcanic archipelago, thread the glowing rings and land on the coastal runway"></canvas>
+<p id="status" role="status" aria-live="polite"></p>
+
+<div id="hud" class="hidden">
+  <div id="hud-left">
+    <div class="gauge panel"><div class="label">ALTITUDE</div><div class="value" id="hud-alt">0 ft</div></div>
+    <div class="gauge panel"><div class="label">SPEED</div><div class="value" id="hud-spd">0 kts</div></div>
+    <div class="gauge panel"><div class="label">HEADING</div><div class="value" id="hud-hdg">090°</div></div>
+  </div>
+  <div id="hud-score-row">
+    <div class="chip panel">RINGS <b id="hud-rings">0 / 8</b></div>
+    <div class="chip panel">SCORE <b id="hud-score">0</b></div>
+    <div class="chip panel">TIME <b id="hud-timer">00:00</b></div>
+  </div>
+  <div id="hud-right" class="panel">
+    <div class="row"><span>THROTTLE</span><b id="hud-thr">0%</b></div>
+    <div class="bar"><div id="hud-thr-bar" style="width:0%"></div></div>
+    <div class="row"><span>FUEL</span><b id="hud-fuel">100%</b></div>
+    <div class="bar"><div id="hud-fuel-bar" style="width:100%"></div></div>
+  </div>
+  <div id="hud-warn"></div>
+  <div id="hud-msg"></div>
+  <div id="hud-help">W/S pitch &nbsp;·&nbsp; A/D bank &amp; turn &nbsp;·&nbsp; Shift/Ctrl throttle &nbsp;·&nbsp; Space airbrake &nbsp;·&nbsp; C camera &nbsp;·&nbsp; P pause &nbsp;·&nbsp; R restart &nbsp;·&nbsp; drag to look</div>
+  <div id="hud-best"></div>
+</div>
+
+<div id="screen-title" class="screen">
+  <div class="card">
+    <h1>SENJA SKY RUN</h1>
+    <div class="tag">Golden-hour bush flying over a volcanic archipelago</div>
+    <p>Sunset is falling over the islands. Take off from the lit coastal runway,
+    thread all eight glowing rings around the volcano, and bring her home before
+    the fuel runs dry.</p>
+    <div class="missions">
+      <div><b>◆ RING RUN</b> — thread all 8 gold rings (+250 each)</div>
+      <div><b>◆ GOLDEN LANDING</b> — land back on the runway (+500, +250 if gentle)</div>
+      <div><b>◆ FUEL WATCH</b> — every percent of fuel left is +2 points</div>
+    </div>
+    <div class="keys">W/S pitch · A/D bank &amp; turn · Shift/Ctrl throttle · Space airbrake<br>C camera · P pause · R restart · drag mouse to look around</div>
+    <div class="cta">Press ENTER to fly</div>
+  </div>
+</div>
+
+<div id="screen-pause" class="screen hidden">
+  <div class="card"><h2>PAUSED</h2><p>The sunset waits for no one — but it will wait for you.<br>Press P to keep flying, R to restart.</p></div>
+</div>
+
+<div id="screen-crash" class="screen hidden">
+  <div class="card"><h2>CRASHED</h2><p id="crash-cause"></p><p>Press ENTER or R to try again.</p></div>
+</div>
+
+<div id="screen-score" class="screen hidden">
+  <div class="card"><h2>SORTIE COMPLETE</h2><div id="score-lines"></div><p>Press ENTER or R to fly again.</p></div>
+</div>
+
+<script src="./vendor/three.min.js"></script>
+<script type="module" src="./src/game.js"></script>
+</body>
+</html>

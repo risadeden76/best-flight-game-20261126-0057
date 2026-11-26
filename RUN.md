@@ -1,0 +1,261 @@
+# Senja Sky Run — build run log
+
+## What it is
+Original golden-hour bush-plane flight game (Three.js, vendored as `game/vendor/three.min.js`,
+r160, downloaded from cdnjs in this session). Fly a built-from-primitives bush plane over a
+procedural volcanic archipelago: take off from the lit coastal runway, thread 8 glowing rings,
+manage fuel, land back on the runway. Title → takeoff → rings → landing → score screen;
+crashes name their cause and restart with R. Keyboard (W/S pitch, A/D bank/turn, Shift/Ctrl
+throttle, Space airbrake, C camera, P pause, R restart) + mouse drag to look. Procedural
+WebAudio only (engine hum, wind, ring chime, landing thud). No network at runtime.
+
+## Build notes
+- All game source written fresh in this session (no starter files copied). One exception:
+  `vendor/makefun-game.ts` is the kit copy, unchanged. `game/vendor/three.min.js` is the
+  vendored library (downloaded, not authored).
+- `main.ts` written across two messages (header/imports, then copy + dossier call).
+- Three.js loads as a classic script (`window.THREE`); game modules read the global — the
+  UMD build cannot be imported as an ES module.
+- Screenshot staging: `?shot=cover|cockpit|runway|rings|start|play|end&seed=7` stages the real
+  game, steps physics ~0.5 s, paints twice, sets `window.__shotReady`. Captured with the
+  cached `chromium_headless_shell-1148` via CDP (Node built-in WebSocket), real timing,
+  no `--virtual-time-budget`.
+- Fixes made during visual iteration: chase camera snapped (was lerping from origin, plane
+  tiny); lighting brightened (sun elevation 9°→16°, ambient/hemisphere up); prop blades
+  slimmed + blur disc added (was a black bar across the windscreen); cockpit camera moved
+  into the pilot's seat with transparent canopy glass; ring-course heading corrected
+  (335°→205°); terrain-warning threshold 25 m→15 m; ground-contact bug fixed (onGround
+  planes off-runway could "taxi" on terrain — now only the runway early-returns).
+
+## Play-test (headless Chromium, real key events via CDP)
+- Title → ENTER → flying. Full throttle + W: airborne, alt 36.4 m, speed 36.9 m/s.
+- Ring: teleport onto ring 1 → rings 1, score +250.
+- Landing: gentle final onto runway → phase `scored`, score 949, best saved.
+- Crash: placed over the volcano → phase `crashed`, cause "Clipped the terrain — the
+  volcano does not forgive a low pass." R → title. No page exceptions.
+
+## grade-local — NOT AVAILABLE (recorded verbatim)
+```
+$ node cli/makefun.mjs grade-local --kit . --bot ~/workspace/makefun/best-flight-game-20261126-0057-repo --driver process
+makefun grade-local: best-flight-game-20261126-0057 is a program/v1 competition: its scorer and reference data are not published in the kit, so the house grades it from its competition directory (--kit competitions/best-flight-game-20261126-0057)
+```
+No grade numbers exist locally for this bounty; the house grades on submission.
+
+## Dossier build (run twice)
+```
+mkdir -p /tmp/flight-out /tmp/flight-out2
+MAKEFUN_OUTPUT_DIR=/tmp/flight-out node main.ts
+MAKEFUN_OUTPUT_DIR=/tmp/flight-out2 node main.ts
+```
+- Both runs wrote `/tmp/flight-out/dossier.json` (497,233 bytes) + game/ + screenshots/.
+- sha256 both runs: `a86628437c52e0427ee9089f5d2dec456be1d63cb0acb0ea060cbe7476676e89`
+- **Determinism: IDENTICAL.** (Only a harmless Node warning about module type; a
+  `package.json` with `"type": "module"` is now in the repo root.)
+
+## Self-checked gate conditions
+- game/: 12 files, 733,833 bytes (cap 993 files / 48 MiB). index.html 7,248 bytes (cap 1 MiB).
+- No symlinks in game/ or screenshots/. No `http://`/`https://` references in game sources.
+- Screenshots: 4 JPEGs, all 1280x720, each ≤ 256 KiB.
+
+## Screenshots (all viewed at full size and iterated)
+- `1-cover.jpg` (87,389 B, v2.1): same three-quarter rear chase composition as v2, but
+  the instrument-panel dial box no longer pokes above the wing — the cockpit
+  assembly is hidden in chase view (see v2.1 below). Volcano + green ring on
+  its peak, gold rings ahead, coastline + sea right, full HUD lit (289 ft,
+  79 kts, 160°, RINGS 2/8, SCORE 500, TIME 01:14, THR 75%, FUEL 82%) —
+  identical HUD values to v2, aircraft otherwise unchanged.
+- `2-cockpit.jpg` (128,470 B, v2): cockpit view on final approach — two clusters of
+  four glowing gauges each (ALT/SPD/VSI/FUEL right, HDG/RPM/OIL/TEMP left) with
+  amber bezels and green needles, throttle knob at the frame edge, windscreen
+  posts framing the sides, red nose cone down the middle, runway + edge lights
+  dead ahead, sea left, sun + rings right, HUD values glowing green (146 ft,
+  55 kts, 270°, RINGS 8/8, SCORE 2000).
+- `3-runway.jpg` (79,163 B): low pass over the lit runway at dusk, edge lights visible,
+  lagoon left, palm right, gold ring top-left (98 ft, 94 kts, 090°).
+- `4-rings.jpg` (79,749 B): ring-course action, big gold ring centred ahead, sun left,
+  coastline + sea right, volcano slope left (420 ft, 83 kts, 205°, RINGS 3/8, SCORE 750).
+
+## File list (bytes)
+| file | bytes |
+|---|---|
+| game/index.html | 7,248 |
+| game/src/config.js | 2,277 |
+| game/src/random.js | 1,649 |
+| game/src/terrain.js | 10,178 |
+| game/src/aircraft.js | 11,580 |
+| game/src/hud.js | 4,297 |
+| game/src/input.js | 2,139 |
+| game/src/audio.js | 3,158 |
+| game/src/render.js | 5,314 |
+| game/src/game.js | 12,709 |
+| game/src/shots.js | 4,110 |
+| game/vendor/three.min.js (vendored) | 669,884 |
+| screenshots/1-cover.jpg | 87,389 |
+| screenshots/2-cockpit.jpg | 128,470 |
+| screenshots/3-runway.jpg | 79,163 |
+| screenshots/4-rings.jpg | 79,749 |
+| main.ts | 1,899 |
+| serve.ts | 2,303 |
+| package.json | 23 |
+| README.md | 1,218 |
+| LICENSE (MIT, SPDX line) | 1,098 |
+| vendor/makefun-game.ts (kit copy) | — |
+| .makefun/owner.json | 57 |
+
+## Improvement round v2 (2026-11-26, after the coordinator's review of all 4 shots)
+
+### What was wrong
+- `2-cockpit.jpg` (v1): the bottom ~40% was a flat green slab (the wing top) with
+  the red nose cone — no visible instrument panel, no cockpit framing. Root cause,
+  found by measuring the geometry: the old panel sat at (0, 0.25, 1.95), ~46° below
+  the cockpit camera, i.e. below the frame, and the high wing (then at z 0.9,
+  chord 1.9) sat directly between the pilot's eyes and the panel, hiding it.
+  The first v2 attempt (one wide panel, tilted -0.42) still failed: the panel
+  face pointed down-away from the camera and the wing still hid it. The second
+  attempt (wide panel, tilt +0.42, wing moved back) showed the gauges but the
+  fuselage top hid the panel's centre column (SPD/FUEL) behind the cowling.
+- `1-cover.jpg` (v1): good composition, but the aircraft was dead from behind —
+  a flat green wing + tan tail, no depth, no sun in frame.
+
+### The fix
+- `game/src/aircraft.js` (7,385 → 11,140 B): the instrument panel is now TWO
+  clusters of four glowing gauges each (left: ALT/SPD/VSI/FUEL; right:
+  HDG/RPM/OIL/TEMP), each a 256×224 canvas texture with amber bezels, green
+  needles, a red low arc on FUEL, and labels in the top gap of the tick sweep
+  (so a gauge whose lower half is behind the cowling still shows its name).
+  Two clusters, not one wide panel: the fuselage top hides anything below it
+  on the centreline, so the gap between the clusters leaves the nose cone
+  visible down the middle instead of burying the middle gauges. Each cluster
+  shows its gauges only on the face toward the pilot (material array, other
+  faces dark). Added a throttle lever (quadrant + leaning lever + orange knob)
+  at the right cluster's outer edge and slim windscreen posts at the clusters'
+  outer edges. NO glare shield: a horizontal shelf above the panel read as a
+  giant black bar from the pilot's seat (seen in the v2 iteration shot). The
+  high wing moved back over the cabin (centre z 0.9 → 0.1, chord 1.9 → 1.4)
+  with struts, tips and nav lights following, so it never blocks the panel.
+- `game/src/render.js` (4,877 → 5,314 B): cockpit camera moved to the pilot's
+  seat above the wing, offset (0, 1.5, 0.5), aimed down 10° (target.y -= 9),
+  so the clusters fill the bottom of the frame while the runway/rings stay
+  ahead. `placeChaseCamera` gained an optional `look` argument (same offset
+  math as the mouse look) for the three-quarter chase view.
+- `game/src/shots.js` (3,838 → 4,110 B): cover staging sets
+  `api.input.look.x = 0.5` (chase camera swings to the plane's right-rear).
+  Heading stays 160°: a 200° heading variant was shot and rejected — it put
+  the sun at the frame edge but lost the ring-ahead and loosened the
+  composition (volcano off-centre, plane smaller); the 160° + 3/4 variant
+  keeps the v1 composition (volcano + green ring on its peak, gold rings
+  ahead, coastline right) and adds the fuselage side, tail and gear, so the
+  aircraft reads as built. The sun stays out of the cover frame; that was
+  judged cheaper to skip than to lose the ring-ahead.
+- `game/src/game.js` (12,427 → 12,439 B): the shot path passes `input.look`
+  to `placeChaseCamera` so the staged three-quarter view does not drift back
+  to dead-behind on the second render.
+- HUD (DOM), controls, game logic, terrain, rings, audio: untouched.
+  `3-runway.jpg` and `4-rings.jpg` NOT re-shot: re-captured to scratch and
+  viewed — both still fine (wing-over-cabin and the clusters read as a small
+  dashboard detail on the cowling from behind); originals kept.
+
+### Iteration shots (all viewed at full size; scratch copies in
+### ~/workspace/makefun/flight-v2-scratch/)
+- `2-cockpit-new.jpg` (v2 attempt 1, panel -0.42, wing at z 0.9): FAILED — panel
+  still hidden, wing slab + black glare-shield bar across the frame.
+- `2-cockpit-v2.jpg` (wide panel, tilt -0.42): FAILED — gauges visible only as
+  a sliver, glare shield a black bar, wing slab still dominant.
+- `2-cockpit-v3.jpg` (panel +0.42, wing moved back): gauges visible but the
+  centre column (SPD/FUEL) buried behind the tan cowling wedge.
+- `2-cockpit-v4.jpg` → new `2-cockpit.jpg`: all 8 gauges glowing and readable,
+  nose cone down the middle, runway + edge lights ahead. KEPT.
+- `1-cover-new.jpg` (heading 200°, look.x 0.6): sun at the left edge, but
+  volcano off-centre, no ring ahead, plane smaller — REJECTED.
+- `1-cover-A.jpg` → new `1-cover.jpg`: v1 composition + three-quarter rear
+  view, fuselage side and tail visible. KEPT.
+
+### Play-test (headless Chromium, real key events via CDP, after the v2 changes)
+- Title → ENTER → flying. Full throttle + W: airborne, alt 32 m, speed
+  34.2 m/s, throttle 100%, fuel 98.5%.
+- C toggles to the cockpit camera in live play; the live cockpit frame shows
+  all 8 gauges lit, nose cone centre, terrain ahead
+  (`~/workspace/makefun/flight-v2-scratch/play-test-cockpit.jpg`).
+- Crash: placed over the volcano → phase `crashed`, cause "Clipped the
+  terrain — the volcano does not forgive a low pass." R → title.
+- No page exceptions.
+
+### Dossier build v2 (run twice)
+```
+mkdir -p /tmp/flight-v2a /tmp/flight-v2b
+MAKEFUN_OUTPUT_DIR=/tmp/flight-v2a node main.ts
+MAKEFUN_OUTPUT_DIR=/tmp/flight-v2b node main.ts
+```
+- Both runs wrote dossier.json (567,960 bytes) + game/ + screenshots/.
+- sha256 both runs: `02eed7bc92a481bd1dcb981b5d3068cbfea67a2924ec4fd0af11e9a0ff037d1c`
+- **Determinism: IDENTICAL** (`cmp` clean). Differs from v1's
+  `a86628437c52e0427ee9089f5d2dec456be1d63cb0acb0ea060cbe7476676e89`
+  (screenshots + source changed, as expected).
+- game/: 733,833 bytes, no symlinks. Screenshots: 4 JPEGs, all 1280×720,
+  each ≤ 256 KiB (1-cover 88,268 B; 2-cockpit 128,470 B; 3-runway 79,163 B;
+  4-rings 79,749 B).
+
+### Notes for the next round
+- `/tmp` is wiped between sessions on this machine: the v1 CDP harness
+  (`/tmp/shot.mjs`, `/tmp/playtest.mjs`) vanished mid-task, as did the
+  first server and the /tmp screenshot backups. Harness copies now live at
+  `~/workspace/makefun/flight-v2-scratch/shot.mjs` and `playtest.mjs`;
+  run dossier builds and hashing in a single command so /tmp outputs are
+  read before they disappear. Start the server as a tracked background exec,
+  not a subshell `&` (it dies with the shell).
+- The cockpit camera sits just above the canopy glass; the panel clusters
+  are visible from the chase camera as a small dashboard over the cowling —
+  reads as a detail, not a defect, in all four shots. **SUPERSEDED by v2.1
+  below: the coordinator saw it as a glitch in the cover shot, so the cockpit
+  assembly is now hidden in chase view.**
+
+## Tiny fix round v2.1 (2026-11-26, one defect only — no submit, no git)
+
+### The defect
+- In the new `1-cover.jpg` the v2 instrument panel clusters were visible from the
+  CHASE camera: a small dark box with round dials poking up above the wing
+  behind the fuselage, as if the panel stuck through the roof. Read as a glitch.
+
+### The fix (visibility toggle, no geometry moved, no look changed)
+- `game/src/aircraft.js` (11,140 → 11,580 B): the two gauge clusters, the
+  throttle quadrant + lever + knob, and the two windscreen posts are now
+  children of a single `THREE.Group` named `cockpit` (same positions,
+  rotations and materials as before — only the parent changed), and
+  `buildAircraft()` returns it as `aircraft.cockpit`.
+- `game/src/game.js` (12,439 → 12,709 B): `render()` now sets
+  `aircraft.cockpit.visible = state.camera === 'cockpit'` — the same pattern
+  already used for the prop blur disc (hidden in cockpit). The toggle lives
+  in `render()`, so it applies in live play (C key flips `state.camera`) and
+  in `?shot=` staging (stageShot sets `state.camera` before `render()`).
+  Cover staging angle, HUD, controls, game logic, terrain, rings, audio:
+  untouched. `2-cockpit.jpg` / `3-runway.jpg` / `4-rings.jpg` NOT re-shot.
+
+### Verification
+- `1-cover.jpg` re-shot only (same CDP real-timing flow, `__shotReady`):
+  viewed at full size — the dial box is GONE from the chase view; the
+  aircraft is otherwise unchanged (wing, fuselage side, tail, gear, prop),
+  volcano + green ring on its peak, gold rings ahead, coastline + sea right,
+  HUD values identical to v2 (289 ft, 79 kts, 160°, RINGS 2/8, SCORE 500,
+  TIME 01:14, THR 75%, FUEL 82%). New file 87,389 B (was 88,268 B).
+  Scratch copy: `~/workspace/makefun/flight-v2-scratch/1-cover-v21.jpg`.
+- Play-test (headless Chromium, real key events via CDP,
+  `~/workspace/makefun/flight-v2-scratch/playtest-v21.mjs`): title → ENTER →
+  flying; full throttle + W: airborne, alt 30.2 m, speed 33.3 m/s, throttle
+  100%, fuel 98.5%. `aircraft.cockpit.visible` read directly: `false` in chase
+  before C, `true` after C #1 (camera `cockpit`), `false` again after C #2
+  (camera `chase`). Live cockpit frame viewed at full size
+  (`play-test-v21-cockpit.jpg`): all 8 gauges lit — HDG/RPM/OIL/TEMP left,
+  ALT/SPD/VSI/FUEL right, amber bezels, green needles, throttle knob at the
+  frame edge, windscreen posts framing the sides. No page exceptions.
+- Dossier build v2.1 (run twice, one command):
+  ```
+  MAKEFUN_OUTPUT_DIR=~/workspace/makefun/flight-v2-verify/c node main.ts && MAKEFUN_OUTPUT_DIR=~/workspace/makefun/flight-v2-verify/d node main.ts
+  ```
+  Both runs wrote dossier.json (567,509 bytes) + game/ + screenshots/.
+  sha256 both runs: `5d562b35cef9202bd3400805923d439f304dfdf3f0181a4331108b8029953e15`
+  **Determinism: IDENTICAL** (`cmp` clean). Differs from v2's
+  `02eed7bc92a481bd1dcb981b5d3068cbfea67a2924ec4fd0af11e9a0ff037d1c`
+  (new 1-cover.jpg + the two source files, as expected).
+  game/: 734,543 bytes, no symlinks. Screenshots: 4 JPEGs, all 1280×720,
+  each ≤ 256 KiB (1-cover 87,389 B; 2-cockpit 128,470 B; 3-runway 79,163 B;
+  4-rings 79,749 B).
