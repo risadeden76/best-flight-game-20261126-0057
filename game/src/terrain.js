@@ -45,17 +45,24 @@ export function terrainHeight(x, z) {
   return h;
 }
 
-function groundColor(h, x, z, out) {
-  if (h < 1.6) return out.setHex(PALETTE.sand);
-  if (h < 7) return out.setHex(PALETTE.grass);
-  if (h > 120) return out.setHex(PALETTE.rock);
+function groundColor(h, x, z, out, slope) {
+  const dist = Math.hypot(x, z);
+  // Wide sand band hugs the coastline, so the island reads as beaches, not a green disc.
+  if (h < 2.6 || (dist > 980 && h < 5)) return out.setHex(PALETTE.sand);
+  // Steep ground is bare rock — cliff faces and the volcano's flanks.
+  if (slope > 0.55 || h > 120) return out.setHex(PALETTE.rock);
   if (h > 60) return out.setHex(PALETTE.jungle).lerp(new THREE.Color(PALETTE.rock), (h - 60) / 90);
+  // Patchwork fields: two greens plus dry golden grass, so the ground is never one flat tint.
   const n = noise(x * 0.02, z * 0.02) * 0.5 + 0.5;
-  return out.setHex(PALETTE.grass).lerp(new THREE.Color(PALETTE.jungle), n);
+  const patch = noise(x * 0.055 + 31, z * 0.055 + 17) * 0.5 + 0.5;
+  const dry = new THREE.Color(0x8a7d3a);
+  out.setHex(PALETTE.grass).lerp(new THREE.Color(PALETTE.jungle), n);
+  if (patch > 0.62) out.lerp(dry, (patch - 0.62) * 1.8);
+  return out;
 }
 
 export function buildTerrain(scene) {
-  const geo = new THREE.PlaneGeometry(WORLD.size, WORLD.size, 150, 150);
+  const geo = new THREE.PlaneGeometry(WORLD.size, WORLD.size, 200, 200);
   geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position;
   const colors = new Float32Array(pos.count * 3);
@@ -64,7 +71,9 @@ export function buildTerrain(scene) {
     const x = pos.getX(i); const z = pos.getZ(i);
     const h = terrainHeight(x, z);
     pos.setY(i, h);
-    groundColor(h, x, z, c);
+    // Slope from a finite difference: steep faces get rock, flats keep grass.
+    const slope = Math.max(Math.abs(terrainHeight(x + 12, z) - h), Math.abs(terrainHeight(x, z + 12) - h)) / 12;
+    groundColor(h, x, z, c, slope);
     colors[i * 3] = c.r; colors[i * 3 + 1] = c.g; colors[i * 3 + 2] = c.b;
   }
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
@@ -76,11 +85,33 @@ export function buildTerrain(scene) {
   // Sea: a wide warm-tinted plane that catches the sunset.
   const sea = new THREE.Mesh(
     new THREE.PlaneGeometry(7000, 7000),
-    new THREE.MeshPhongMaterial({ color: PALETTE.seaDeep, specular: 0xff9a50, shininess: 90, transparent: true, opacity: 0.94 }),
+    new THREE.MeshPhongMaterial({ color: PALETTE.seaDeep, specular: 0xffb060, shininess: 140, transparent: true, opacity: 0.94 }),
   );
   sea.rotation.x = -Math.PI / 2;
   sea.position.y = 0;
   scene.add(sea);
+
+  // Sun-glitter path: a warm additive streak on the water running from the
+  // island toward the low sun, so the sea reads as glittering, not flat.
+  // Sun azimuth 245 deg: the streak's long axis runs along that bearing.
+  const glitterGeo = new THREE.PlaneGeometry(110, 1900);
+  glitterGeo.rotateX(-Math.PI / 2);
+  glitterGeo.rotateY((245 * Math.PI) / 180);
+  const glitter = new THREE.Mesh(
+    glitterGeo,
+    new THREE.MeshBasicMaterial({ color: 0xffb060, transparent: true, opacity: 0.30, blending: THREE.AdditiveBlending, depthWrite: false }),
+  );
+  glitter.position.set(-820, 0.6, -380);
+  scene.add(glitter);
+  const glitterCoreGeo = new THREE.PlaneGeometry(42, 1500);
+  glitterCoreGeo.rotateX(-Math.PI / 2);
+  glitterCoreGeo.rotateY((245 * Math.PI) / 180);
+  const glitterCore = new THREE.Mesh(
+    glitterCoreGeo,
+    new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.28, blending: THREE.AdditiveBlending, depthWrite: false }),
+  );
+  glitterCore.position.set(-820, 0.7, -380);
+  scene.add(glitterCore);
 
   // Volcano crater glow: an ember disc plus a lazy smoke column.
   const crater = new THREE.Mesh(
@@ -90,11 +121,11 @@ export function buildTerrain(scene) {
   crater.rotation.x = -Math.PI / 2;
   crater.position.set(VOLCANO.x, terrainHeight(VOLCANO.x, VOLCANO.z) + 1.5, VOLCANO.z);
   scene.add(crater);
-  const smokeMat = new THREE.MeshLambertMaterial({ color: 0x8a7a72, transparent: true, opacity: 0.55 });
-  for (let i = 0; i < 5; i += 1) {
-    const puff = new THREE.Mesh(new THREE.SphereGeometry(16 + i * 5, 10, 8), smokeMat);
-    puff.position.set(VOLCANO.x + i * 9, terrainHeight(VOLCANO.x, VOLCANO.z) + 30 + i * 22, VOLCANO.z - i * 6);
-    puff.scale.y = 0.7;
+  const smokeMat = new THREE.MeshLambertMaterial({ color: 0x8a7a72, transparent: true, opacity: 0.35 });
+  for (let i = 0; i < 3; i += 1) {
+    const puff = new THREE.Mesh(new THREE.SphereGeometry(30 + i * 8, 10, 8), smokeMat);
+    puff.position.set(VOLCANO.x + i * 8, terrainHeight(VOLCANO.x, VOLCANO.z) + 26 + i * 10, VOLCANO.z - i * 5);
+    puff.scale.y = 0.9;
     scene.add(puff);
   }
   return { volcano: VOLCANO };
@@ -106,7 +137,7 @@ export function buildPalms(scene, seed) {
   const trunkMat = new THREE.MeshLambertMaterial({ color: 0x7a5230 });
   const leafMat = new THREE.MeshLambertMaterial({ color: 0x2f7a33, side: THREE.DoubleSide });
   let placed = 0; let tries = 0;
-  while (placed < 70 && tries < 600) {
+  while (placed < 170 && tries < 1500) {
     tries += 1;
     const x = (rand() * 2 - 1) * 1050;
     const z = (rand() * 2 - 1) * 1050;
@@ -133,20 +164,181 @@ export function buildPalms(scene, seed) {
   return group;
 }
 
+/** Scattered boulders and low bushes, so the fields are not empty green. */
+export function buildRocksAndBushes(scene, seed) {
+  const rand = createRandom(seed + 202);
+  const group = new THREE.Group();
+  const rockMat = new THREE.MeshLambertMaterial({ color: 0x7a6a5c });
+  const bushMat = new THREE.MeshLambertMaterial({ color: 0x2a5a26 });
+  let placed = 0; let tries = 0;
+  while (placed < 120 && tries < 900) {
+    tries += 1;
+    const x = (rand() * 2 - 1) * 1050;
+    const z = (rand() * 2 - 1) * 1050;
+    const h = terrainHeight(x, z);
+    if (h < 2.5) continue;
+    if (Math.abs(z - RUNWAY.z) < 50 && Math.abs(x - RUNWAY.x) < RUNWAY.length / 2 + 30) continue;
+    const s = 1.5 + rand() * 3.5;
+    const rock = new THREE.Mesh(new THREE.IcosahedronGeometry(s, 0), rockMat);
+    rock.position.set(x, h + s * 0.3, z);
+    rock.scale.y = 0.6 + rand() * 0.4;
+    rock.rotation.y = rand() * Math.PI;
+    group.add(rock);
+    placed += 1;
+  }
+  placed = 0; tries = 0;
+  while (placed < 160 && tries < 1000) {
+    tries += 1;
+    const x = (rand() * 2 - 1) * 1050;
+    const z = (rand() * 2 - 1) * 1050;
+    const h = terrainHeight(x, z);
+    if (h < 2 || h > 40) continue;
+    if (Math.abs(z - RUNWAY.z) < 50 && Math.abs(x - RUNWAY.x) < RUNWAY.length / 2 + 30) continue;
+    const s = 1.2 + rand() * 2.2;
+    const bush = new THREE.Mesh(new THREE.SphereGeometry(s, 8, 6), bushMat);
+    bush.position.set(x, h + s * 0.45, z);
+    bush.scale.y = 0.6;
+    group.add(bush);
+    placed += 1;
+  }
+  scene.add(group);
+  return group;
+}
+
+/** A small coastal village south of the runway: whitewashed houses with
+ * terracotta roofs and warm lit windows, plus a striped lighthouse on the
+ * beach — the golden-hour settlement the runway shot flies past. */
+export function buildVillage(scene) {
+  const group = new THREE.Group();
+  const wallColors = [0xf5ead0, 0xffe9c4, 0xd8e8e0, 0xf2d8b8];
+  const roofMat = new THREE.MeshLambertMaterial({ color: 0xb5502a });
+  const windowMat = new THREE.MeshBasicMaterial({ color: 0xffd27a });
+  const spots = [
+    [140, 800], [175, 815], [210, 795], [245, 812], [160, 845], [200, 850],
+    [240, 845], [120, 835], [275, 830], [185, 875], [225, 880], [150, 880],
+    [260, 860], [105, 865],
+  ];
+  for (let i = 0; i < spots.length; i += 1) {
+    const [x, z] = spots[i];
+    const h = terrainHeight(x, z);
+    const house = new THREE.Group();
+    const wallMat = new THREE.MeshLambertMaterial({ color: wallColors[i % wallColors.length] });
+    const walls = new THREE.Mesh(new THREE.BoxGeometry(9, 5, 7), wallMat);
+    walls.position.y = 2.5;
+    house.add(walls);
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(7.2, 3.6, 4), roofMat);
+    roof.position.y = 6.8;
+    roof.rotation.y = Math.PI / 4;
+    house.add(roof);
+    // Two lit windows facing the sea (south, +z) and one facing the runway.
+    for (const [wx, wy, wz, ry] of [[-2.2, 2.6, 3.55, 0], [2.2, 2.6, 3.55, 0], [4.55, 2.6, 0, Math.PI / 2]]) {
+      const win = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.6), windowMat);
+      win.position.set(wx, wy, wz);
+      win.rotation.y = ry;
+      house.add(win);
+    }
+    house.position.set(x, h, z);
+    house.rotation.y = (i % 5) * 0.35 - 0.5;
+    group.add(house);
+  }
+  // Lighthouse on the beach at the village's east end: white tower, orange
+  // cap, glowing lamp — a landmark visible from the runway and the rings.
+  const tower = new THREE.Mesh(
+    new THREE.CylinderGeometry(2.2, 3, 22, 10),
+    new THREE.MeshLambertMaterial({ color: 0xf5f2e8 }),
+  );
+  const lx = 320; const lz = 830;
+  tower.position.set(lx, terrainHeight(lx, lz) + 11, lz);
+  group.add(tower);
+  const band = new THREE.Mesh(
+    new THREE.CylinderGeometry(2.5, 2.5, 2.4, 10),
+    new THREE.MeshLambertMaterial({ color: 0xe8722a }),
+  );
+  band.position.set(lx, terrainHeight(lx, lz) + 14, lz);
+  group.add(band);
+  const lamp = new THREE.Mesh(
+    new THREE.SphereGeometry(2.4, 10, 8),
+    new THREE.MeshBasicMaterial({ color: 0xffe9a8 }),
+  );
+  lamp.position.set(lx, terrainHeight(lx, lz) + 23.5, lz);
+  group.add(lamp);
+  scene.add(group);
+  return group;
+}
+
+/** Colourful beach tents and a windsock by the runway, for the low-pass shot. */
+export function buildBeachTents(scene) {
+  const group = new THREE.Group();
+  const tentColors = [0xe8722a, 0x2a9d8f, 0xffc23d, 0xd84a5a, 0x4a7ad8, 0x7dffb0];
+  const tentSpots = [[-40, 700], [-10, 712], [25, 698], [60, 715], [95, 702], [130, 712]];
+  for (let i = 0; i < tentSpots.length; i += 1) {
+    const [x, z] = tentSpots[i];
+    const h = terrainHeight(x, z);
+    const tent = new THREE.Mesh(
+      new THREE.ConeGeometry(4.5, 4, 6),
+      new THREE.MeshLambertMaterial({ color: tentColors[i % tentColors.length] }),
+    );
+    tent.position.set(x, h + 2, z);
+    group.add(tent);
+  }
+  // Windsock at the runway's west threshold: pole + orange cone pointing downwind.
+  const pole = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.25, 0.25, 9, 6),
+    new THREE.MeshLambertMaterial({ color: 0xdddddd }),
+  );
+  const wx = RUNWAY.x - RUNWAY.length / 2 - 24;
+  pole.position.set(wx, RUNWAY.surfaceY + 4.5, RUNWAY.z - 24);
+  group.add(pole);
+  const sock = new THREE.Mesh(
+    new THREE.ConeGeometry(1.1, 5, 8),
+    new THREE.MeshLambertMaterial({ color: 0xe8722a }),
+  );
+  sock.rotation.z = Math.PI / 2;
+  sock.position.set(wx + 2.5, RUNWAY.surfaceY + 8.6, RUNWAY.z - 24);
+  group.add(sock);
+  scene.add(group);
+  return group;
+}
 export function buildClouds(scene) {
   const group = new THREE.Group();
-  const mat = new THREE.MeshLambertMaterial({ color: 0xffe8cc, transparent: true, opacity: 0.8 });
+  // High clouds: soft pale-gold puffs, lit from below by the sunset — six
+  // puffs each, flattened, so they read as clouds instead of orange blobs.
+  const mat = new THREE.MeshLambertMaterial({ color: 0xfff0d8, transparent: true, opacity: 0.55 });
   const spots = [
     [-700, 260, -700, 90], [200, 300, -900, 120], [800, 240, -300, 80],
     [-300, 280, 500, 100], [650, 320, 700, 110], [0, 350, 0, 130],
-    [-950, 230, 200, 70], [950, 260, -800, 90],
+    [-950, 230, 200, 70], [950, 260, -800, 90], [-500, 300, -100, 95],
+    [400, 270, -650, 85], [-250, 360, -100, 100], [900, 300, 300, 75],
   ];
   for (const [x, y, z, s] of spots) {
     const cloud = new THREE.Group();
-    for (let i = 0; i < 4; i += 1) {
-      const puff = new THREE.Mesh(new THREE.SphereGeometry(s * (0.35 + i * 0.12), 10, 8), mat);
-      puff.position.set((i - 1.5) * s * 0.55, (i % 2) * s * 0.12, (i % 3 - 1) * s * 0.2);
-      puff.scale.y = 0.32;
+    for (let i = 0; i < 6; i += 1) {
+      const puff = new THREE.Mesh(new THREE.SphereGeometry(s * (0.3 + (i % 3) * 0.13), 10, 8), mat);
+      puff.position.set((i - 2.5) * s * 0.5, ((i * 7) % 3) * s * 0.08, ((i * 5) % 3 - 1) * s * 0.22);
+      puff.scale.y = 0.38;
+      cloud.add(puff);
+    }
+    cloud.position.set(x, y, z);
+    group.add(cloud);
+  }
+  // Thin high streaks: long flat wisps catching the last light.
+  const streakMat = new THREE.MeshLambertMaterial({ color: 0xffd9b0, transparent: true, opacity: 0.4 });
+  for (const [x, y, z, len] of [[-400, 380, -800, 420], [300, 400, 200, 520], [-800, 360, 400, 380], [600, 390, -600, 440]]) {
+    const streak = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), streakMat);
+    streak.scale.set(len, 7, 26);
+    streak.position.set(x, y, z);
+    streak.rotation.y = 0.5;
+    group.add(streak);
+  }
+  // Low sea clouds: a few soft banks drifting just above the water, so the
+  // horizon has depth below the flight level.
+  const lowMat = new THREE.MeshLambertMaterial({ color: 0xf2c9a0, transparent: true, opacity: 0.5 });
+  for (const [x, y, z, s] of [[-1000, 70, -600, 110], [900, 60, -950, 130], [-600, 80, 1000, 100], [1000, 75, 500, 120]]) {
+    const cloud = new THREE.Group();
+    for (let i = 0; i < 5; i += 1) {
+      const puff = new THREE.Mesh(new THREE.SphereGeometry(s * (0.35 + (i % 3) * 0.12), 10, 8), lowMat);
+      puff.position.set((i - 2) * s * 0.55, (i % 2) * s * 0.1, (i % 3 - 1) * s * 0.2);
+      puff.scale.y = 0.28;
       cloud.add(puff);
     }
     cloud.position.set(x, y, z);
@@ -203,7 +395,7 @@ export function buildRings(scene, seed) {
     const [x, y, z] = course[i];
     const jy = (rand() * 2 - 1) * 8;
     const mesh = new THREE.Mesh(
-      new THREE.TorusGeometry(RINGS.radius, 1.6, 12, 40),
+      new THREE.TorusGeometry(RINGS.visualRadius, 2.0, 12, 48),
       new THREE.MeshBasicMaterial({ color: PALETTE.ringGold }),
     );
     mesh.position.set(x, y + jy, z);
@@ -211,6 +403,14 @@ export function buildRings(scene, seed) {
     const prev = course[(i + RINGS.count - 1) % RINGS.count];
     mesh.lookAt(prev[0], prev[1], prev[2]);
     group.add(mesh);
+    // A faint outer halo ring, so each gate glows instead of reading as a thin wire.
+    const halo = new THREE.Mesh(
+      new THREE.TorusGeometry(RINGS.visualRadius + 3.5, 0.7, 8, 48),
+      new THREE.MeshBasicMaterial({ color: PALETTE.ringGold, transparent: true, opacity: 0.28 }),
+    );
+    halo.position.copy(mesh.position);
+    halo.lookAt(prev[0], prev[1], prev[2]);
+    group.add(halo);
     // A small beacon light above each ring.
     const beacon = new THREE.Mesh(
       new THREE.SphereGeometry(2.2, 8, 6),
@@ -228,19 +428,26 @@ export function buildRings(scene, seed) {
 export function buildSun(scene) {
   const group = new THREE.Group();
   const sun = new THREE.Mesh(
-    new THREE.CircleGeometry(70, 32),
+    new THREE.CircleGeometry(115, 32),
     new THREE.MeshBasicMaterial({ color: 0xffd27a, fog: false }),
   );
   sun.position.set(-1900, 150, -1100);
   sun.lookAt(0, 60, 0);
   group.add(sun);
   const halo = new THREE.Mesh(
-    new THREE.CircleGeometry(130, 32),
-    new THREE.MeshBasicMaterial({ color: 0xff9e57, transparent: true, opacity: 0.35, fog: false }),
+    new THREE.CircleGeometry(220, 32),
+    new THREE.MeshBasicMaterial({ color: 0xff9e57, transparent: true, opacity: 0.4, fog: false }),
   );
   halo.position.copy(sun.position).multiplyScalar(1.001);
   halo.lookAt(0, 60, 0);
   group.add(halo);
+  const halo2 = new THREE.Mesh(
+    new THREE.CircleGeometry(360, 32),
+    new THREE.MeshBasicMaterial({ color: 0xff9e57, transparent: true, opacity: 0.16, fog: false }),
+  );
+  halo2.position.copy(sun.position).multiplyScalar(1.002);
+  halo2.lookAt(0, 60, 0);
+  group.add(halo2);
   scene.add(group);
   return group;
 }

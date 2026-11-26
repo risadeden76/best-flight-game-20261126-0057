@@ -71,11 +71,14 @@ export function stageShot(api, name, seed) {
   }
   if (name === 'cockpit') {
     // Cockpit view on final approach: runway lights ahead, instruments glowing.
-    // Blades horizontal so the prop does not bar the windscreen.
+    // Blades horizontal so the prop does not bar the windscreen. The plane is
+    // closer and lower than v2 (runway near end ~60 m ahead), so the strip and
+    // its edge lights read big instead of a distant sliver. Altitude 28 m
+    // keeps the terrain warning quiet over the approach ground (~10 m).
     s.camera = 'cockpit';
-    place(api, 330, 45, 620, 270, 32, 0.45);
+    place(api, 230, 28, 620, 270, 32, 0.45);
     api.aircraft.prop.rotation.z = 1.2;
-    s.pitch = -0.06;
+    s.pitch = -0.04;
     s.time = 168; s.fuel = 41;
     passRings(api, 8);
     api.say('FINAL — runway ahead, hold 60 kts, flare over the numbers');
@@ -83,31 +86,47 @@ export function stageShot(api, name, seed) {
     return;
   }
   if (name === 'runway') {
-    // Low pass down the lit runway at dusk, sea and palms on the left.
-    place(api, -260, 30, 620, 90, 44, 0.85);
+    // Low pass down the lit runway at dusk: the plane flies ~48 m south of
+    // the centreline (28 m up, clearance ~17 m over the ~9 m approach
+    // ground, so the terrain warning stays quiet), so the strip and its
+    // lights lead the eye in on the LEFT instead of hiding behind the
+    // aircraft, with the beach tents, village and lighthouse on the right
+    // and the lagoon on the left.
+    place(api, -210, 28, 668, 90, 44, 0.85);
     s.time = 12; s.fuel = 96;
     api.say('LOW PASS — gear down, lights on, crowd on the beach');
     settle(api, 0.5);
+    s.roll = 0.15;
     return;
   }
   if (name === 'rings') {
-    // Ring-course action: the next gold ring fills the windscreen.
-    place(api, 190, 128, -380, 205, 38, 0.8);
+    // Ring-course action: the next gold ring is ~90 m ahead and fills the
+    // frame, the low sun flares at the left edge, the coast runs away right.
+    // Heading 198 keeps the ring just left of centre and the sun in frame.
+    place(api, 95, 138, -530, 198, 38, 0.8);
     s.time = 96; s.fuel = 63;
     passRings(api, 3);
     api.say('RING 4 / 8 — thread the gold, keep the speed up');
     settle(api, 0.5);
+    s.roll = 0.3;
     return;
   }
   // 'cover' and 'play': the money shot — chase view, volcano and coastline ahead,
   // a glowing ring in the distance, full HUD lit. Shot three-quarter rear:
   // the chase camera swings to the plane's right so the wing and fuselage side
-  // give the aircraft depth, while the heading keeps the volcano, the next
-  // gold ring and the coastline ahead as in the v1 composition.
+  // give the aircraft depth. Heading 208 puts the volcano ahead-right, the low
+  // sun at the right edge and the next gold ring ahead-left in one frame, and
+  // the plane banks gently toward the ring. (v2's heading 200 variant lost the
+  // ring-ahead; 208 keeps it: ring 3 bears ~176 deg from the staged position.
+  // The plane sits ~224 m behind ring 2 — close enough to read big, far
+  // enough that the passed green ring does not swallow the aircraft as it did
+  // in the first v3 cover attempt at ~70 m.)
   api.input.look.x = 0.5;
-  place(api, 150, 88, 350, 160, 36, 0.75);
+  place(api, 360, 95, 260, 208, 36, 0.75);
   s.time = 74; s.fuel = 82;
   passRings(api, 2);
   api.say('RING 3 / 8 — thread the gold, keep the speed up');
   settle(api, 0.5);
+  s.roll = 0.22;
+  s.pitch = 0.06;
 }

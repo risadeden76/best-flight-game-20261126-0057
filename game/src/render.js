@@ -14,20 +14,28 @@ export function createRenderer() {
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.15;
+  renderer.toneMappingExposure = 1.22;
 
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog(SUN.fogColor, SUN.fogNear, SUN.fogFar);
 
   // Sky: a big gradient dome, deep blue overhead fading to sunset orange at the horizon.
+  // The horizon glows warmest toward the sun (azimuth 245 deg) and cooler
+  // mauve away from it, so the sunset has a direction instead of a flat band.
   const skyGeo = new THREE.SphereGeometry(3200, 24, 16);
-  const top = new THREE.Color(SUN.skyTop); const horizon = new THREE.Color(SUN.skyHorizon);
+  const top = new THREE.Color(SUN.skyTop);
+  const horizonWarm = new THREE.Color(SUN.skyHorizon);
+  const horizonCool = new THREE.Color(0xc98a9e);
   const skyColors = new Float32Array(skyGeo.attributes.position.count * 3);
   const pos = skyGeo.attributes.position;
   const c = new THREE.Color();
+  const sunAz = (SUN.azimuthDeg * Math.PI) / 180;
+  const sunDirX = Math.sin(sunAz); const sunDirZ = Math.cos(sunAz);
   for (let i = 0; i < pos.count; i += 1) {
     const t = Math.max(0, Math.min(1, pos.getY(i) / 3200 * 1.6 + 0.25));
-    c.copy(horizon).lerp(top, t);
+    const len = Math.hypot(pos.getX(i), pos.getZ(i)) || 1;
+    const warmth = Math.pow(Math.max(0, (pos.getX(i) / len) * sunDirX + (pos.getZ(i) / len) * sunDirZ), 2);
+    c.copy(horizonCool).lerp(horizonWarm, warmth).lerp(top, t);
     skyColors[i * 3] = c.r; skyColors[i * 3 + 1] = c.g; skyColors[i * 3 + 2] = c.b;
   }
   skyGeo.setAttribute('color', new THREE.BufferAttribute(skyColors, 3));
@@ -70,8 +78,8 @@ export function createRenderer() {
  * look applies while flying; {x: 0, y: 0} is dead behind. */
 export function placeChaseCamera(camera, plane, look = { x: 0, y: 0 }) {
   const forward = new THREE.Vector3(0, 0, 1).applyQuaternion(plane.quaternion);
-  const back = forward.clone().multiplyScalar(-16);
-  back.y += 5.5;
+  const back = forward.clone().multiplyScalar(-11.5);
+  back.y += 4.0;
   const right = new THREE.Vector3(1, 0, 0).applyQuaternion(plane.quaternion);
   back.add(right.multiplyScalar(look.x * 6));
   back.y += look.y * 4;
@@ -84,8 +92,8 @@ export function placeChaseCamera(camera, plane, look = { x: 0, y: 0 }) {
 /** Chase camera: behind and above the plane, smoothed, with the mouse look offset. */
 export function updateChaseCamera(camera, plane, look, dt) {
   const forward = new THREE.Vector3(0, 0, 1).applyQuaternion(plane.quaternion);
-  const back = forward.clone().multiplyScalar(-16);
-  back.y += 5.5;
+  const back = forward.clone().multiplyScalar(-11.5);
+  back.y += 4.0;
   // Mouse look swings the camera around the plane a little, never the plane itself.
   const right = new THREE.Vector3(1, 0, 0).applyQuaternion(plane.quaternion);
   back.add(right.multiplyScalar(look.x * 6));
@@ -98,13 +106,15 @@ export function updateChaseCamera(camera, plane, look, dt) {
 }
 
 /** Cockpit camera: in the pilot's seat, above the wing, looking out over the
- * nose — and down far enough that the instrument panel fills the bottom of the
- * frame while the runway or rings stay ahead. */
+ * nose — and down just enough that the instrument panel fills the bottom of
+ * the frame while the runway or rings stay ahead. The nose cone sits low in
+ * the frame now (it used to swallow the centre), and the panel keeps its
+ * full height. */
 export function updateCockpitCamera(camera, plane) {
-  const offset = new THREE.Vector3(0, 1.5, 0.5).applyQuaternion(plane.quaternion);
+  const offset = new THREE.Vector3(0, 1.6, 0.5).applyQuaternion(plane.quaternion);
   camera.position.copy(plane.position).add(offset);
   const forward = new THREE.Vector3(0, 0, 1).applyQuaternion(plane.quaternion);
   const target = camera.position.clone().add(forward.clone().multiplyScalar(40));
-  target.y -= 9;
+  target.y -= 7.5;
   camera.lookAt(target);
 }

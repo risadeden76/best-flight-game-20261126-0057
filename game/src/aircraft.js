@@ -98,6 +98,20 @@ export function buildAircraft() {
   stripe.position.z = 0.4;
   stripe.position.y = -0.12;
   plane.add(stripe);
+  // Orange cheatlines along both fuselage flanks, so the cream body is not one flat tint.
+  for (const side of [-1, 1]) {
+    const cheat = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.2, 4.6), orange);
+    cheat.position.set(side * 0.84, 0.08, 0.4);
+    plane.add(cheat);
+  }
+  // Antenna mast over the cabin and a pitot tube under the left wing.
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.7, 6), dark);
+  mast.position.set(0, 1.25, -0.9);
+  plane.add(mast);
+  const pitot = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.9, 6), dark);
+  pitot.rotation.x = Math.PI / 2;
+  pitot.position.set(-2.6, 0.85, 0.9);
+  plane.add(pitot);
 
   // Cabin: glass canopy over the middle of the fuselage.
   const cabin = new THREE.Mesh(new THREE.SphereGeometry(0.95, 12, 10), glass);
@@ -127,12 +141,19 @@ export function buildAircraft() {
   fin.position.set(0, 0.85, -2.9);
   fin.rotation.x = 0.25;
   plane.add(fin);
+  const finTip = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.4, 1.0), orange);
+  finTip.position.set(0, 1.65, -3.1);
+  finTip.rotation.x = 0.25;
+  plane.add(finTip);
   const stab = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.16, 1.1), cream);
   stab.position.set(0, 0.35, -3.0);
   plane.add(stab);
 
-  // Propeller: spinner cone + two slim blades on a hub at the nose, with a faint
-  // blur disc so the spinning prop reads as a disc, not a black bar. Spins in flight.
+  // Propeller: spinner cone + two slim blades on a hub at the nose. The spin
+  // reads through two extra pairs of faint "ghost" blades set 60 degrees off
+  // the solid pair — motion blur without a disc. (A translucent blur disc
+  // was tried in v1/v2: from the chase camera it left a visible circle
+  // floating over the plane, so the disc is gone for good.)
   const prop = new THREE.Group();
   const spinner = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.8, 10), orange);
   spinner.rotation.x = -Math.PI / 2;
@@ -147,10 +168,14 @@ export function buildAircraft() {
     tip.position.y = side * 2.1;
     prop.add(tip);
   }
-  const blur = new THREE.Mesh(
-    new THREE.CircleGeometry(2.5, 24),
-    new THREE.MeshBasicMaterial({ color: 0xdddddd, transparent: true, opacity: 0.13, side: THREE.DoubleSide }),
-  );
+  // Ghost blades: the "blur" group render() hides in the cockpit view.
+  const blur = new THREE.Group();
+  const ghostMat = new THREE.MeshLambertMaterial({ color: 0x4a4f58, transparent: true, opacity: 0.16 });
+  for (const ang of [Math.PI / 3, (2 * Math.PI) / 3]) {
+    const ghost = new THREE.Mesh(new THREE.BoxGeometry(0.2, 2.4, 0.06), ghostMat);
+    ghost.rotation.z = ang;
+    blur.add(ghost);
+  }
   prop.add(blur);
   prop.position.set(0, 0, 4.6);
   plane.add(prop);
@@ -218,7 +243,7 @@ export function buildAircraft() {
       new THREE.BoxGeometry(0.95, 0.85, 0.12),
       [dark, dark, dark, dark, dark, face],
     );
-    cluster.position.set(side * 0.72, 0.88, 1.85);
+    cluster.position.set(side * 0.72, 0.98, 1.85);
     cluster.rotation.x = 0.42;
     cockpit.add(cluster);
   }
@@ -240,7 +265,7 @@ export function buildAircraft() {
   // Windscreen posts: slim dark pillars at the clusters' outer edges.
   for (const side of [-1, 1]) {
     const post = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.8, 0.09), dark);
-    post.position.set(side * 1.28, 0.9, 1.85);
+    post.position.set(side * 1.28, 1.0, 1.85);
     post.rotation.z = -side * 0.12;
     post.rotation.x = -0.1;
     cockpit.add(post);

@@ -3,7 +3,7 @@
 // The plane flies an arcade model on purpose: throttle sets speed, pitch sets climb,
 // bank turns the nose, and below stall speed the wing gives up.
 import { STEP, PLANE, RUNWAY, RINGS, SCORE, BEST_KEY } from './config.js';
-import { setTerrainSeed, terrainHeight, buildTerrain, buildPalms, buildClouds, buildRunway, buildRings, buildSun } from './terrain.js';
+import { setTerrainSeed, terrainHeight, buildTerrain, buildPalms, buildRocksAndBushes, buildVillage, buildBeachTents, buildClouds, buildRunway, buildRings, buildSun } from './terrain.js';
 import { buildAircraft, animateAircraft } from './aircraft.js';
 import { createRenderer, updateChaseCamera, updateCockpitCamera, placeChaseCamera } from './render.js';
 import { buildHud, updateHud, showScreen, SCREENS } from './hud.js';
@@ -20,6 +20,9 @@ export function createGame(seed) {
   const { renderer, scene, chaseCamera, cockpitCamera } = createRenderer();
   buildTerrain(scene);
   buildPalms(scene, seed);
+  buildRocksAndBushes(scene, seed);
+  buildVillage(scene);
+  buildBeachTents(scene);
   buildClouds(scene);
   buildRunway(scene);
   const rings = buildRings(scene, seed);
@@ -252,13 +255,19 @@ export function createGame(seed) {
       else if (state.phase === SCREENS.PAUSED) { state.phase = SCREENS.FLYING; showScreen(SCREENS.FLYING); }
     }
     if (input.pressed('KeyR')) { reset(); }
-    if (input.pressed('Enter') && state.phase === SCREENS.TITLE) {
-      audio.unlock();
-      state.phase = SCREENS.FLYING;
-      showScreen(SCREENS.FLYING);
-      say('FULL THROTTLE (hold Shift) — pull up gently at 40 kts');
+    // One pressed('Enter') call only: pressed() consumes the key, so two
+    // separate checks (TITLE, then CRASHED/SCORED) ate it on the first check
+    // and Enter never restarted from the crash/score screens.
+    if (input.pressed('Enter')) {
+      if (state.phase === SCREENS.TITLE) {
+        audio.unlock();
+        state.phase = SCREENS.FLYING;
+        showScreen(SCREENS.FLYING);
+        say('FULL THROTTLE (hold Shift) — pull up gently at 40 kts');
+      } else if (state.phase === SCREENS.CRASHED || state.phase === SCREENS.SCORED) {
+        reset();
+      }
     }
-    if (input.pressed('Enter') && (state.phase === SCREENS.CRASHED || state.phase === SCREENS.SCORED)) reset();
     if (state.phase === SCREENS.FLYING) {
       acc += dt;
       while (acc >= STEP) {

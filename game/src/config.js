@@ -64,7 +64,7 @@ export const RUNWAY = {
   surfaceY: 4.2,
 };
 
-export const RINGS = { count: 8, radius: 13, points: 250, passRadius: 15 };
+export const RINGS = { count: 8, radius: 13, visualRadius: 16, points: 250, passRadius: 15 };
 
 export const SCORE = {
   ring: 250,

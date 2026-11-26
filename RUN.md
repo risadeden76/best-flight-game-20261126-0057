@@ -259,3 +259,158 @@ MAKEFUN_OUTPUT_DIR=/tmp/flight-v2b node main.ts
   game/: 734,543 bytes, no symlinks. Screenshots: 4 JPEGs, all 1280×720,
   each ≤ 256 KiB (1-cover 87,389 B; 2-cockpit 128,470 B; 3-runway 79,163 B;
   4-rings 79,749 B).
+
+## Improvement round v3 (2026-11-26 ~22:25–23:40 WIB, agent 71319268 — TOP-5 push)
+
+### What was wrong with v2.1 (coordinator viewed all 4 shots 26 Nov 22:2x WIB)
+- 1-cover: plane small and flat green, terrain mostly flat empty green, flat
+  gradient sky, no sun visible, prop blur disc leaves a translucent circle
+  over the plane. Composition OK but no wow.
+- 2-cockpit: panel strong (8 glowing gauges) BUT outside view flat green, big
+  beige nose triangle dominates the centre, runway a tiny strip far away, and
+  the FINAL banner overlaps the bottom of the gauge clusters slightly.
+- 3-runway: weakest — plane tiny, runway a small dark strip far ahead, mostly
+  empty green field, small ring, flat sky.
+- 4-rings: big empty green field, plane small, ring centred but small, sun
+  barely visible at the left edge, blobby clouds.
+
+### The fix (7 source files, 4 re-shot screenshots; all original art/code)
+- `game/src/terrain.js` (10,178 → ~16 kB): vertex-colour patchwork (two greens
+  + dry golden grass, slope-based rock on cliffs/volcano flanks, wide sand
+  beach band), mesh 150 → 200 segments; palms 70 → 170; new rocks (120
+  boulders) + bushes (160); new coastal village (14 houses, lit windows,
+  terracotta roofs) + striped lighthouse with glowing lamp south of the
+  runway; 6 colourful beach tents + windsock; sun-glitter streak on the sea
+  (additive, along the 245 deg sun bearing); clouds rebuilt — 12 soft
+  pale-gold puff clouds, 4 thin high streaks, 4 low sea-cloud banks; volcano
+  smoke now 3 big soft overlapping puffs (was a stack of flat discs); sun
+  disc 70 → 115 with two halos; rings visual radius 13 → 16 + faint halo
+  torus (pass radius unchanged, gameplay untouched).
+- `game/src/render.js`: chase camera closer (16 m → 11.5 m back, 5.5 m →
+  4.0 m up — the plane fills ~half the frame now); sky gets directional
+  warmth (horizon glows orange toward the sun, mauve away from it);
+  cockpit camera raised/levelled (offset y 1.5 → 1.6, look-down 9 → 7.5) so
+  the nose cone sits low in the frame; exposure 1.15 → 1.22.
+- `game/src/aircraft.js`: prop blur DISC REMOVED (the translucent-circle
+  artefact) — replaced by two faint ghost blade pairs at 60 deg (motion blur
+  without a disc edge); orange cheatlines on both fuselage flanks, orange
+  fin tip, antenna mast, pitot tube. Gauge clusters raised 0.88 → 0.98 and
+  windscreen posts 0.9 → 1.0 so the bottom gauge row is fully in frame.
+- `game/src/shots.js`: all 4 scenes re-choreographed. Cover: plane at
+  (360, 95, 260), heading 208 (volcano ahead-right, sun right edge, ring 3
+  ahead-left), banking roll 0.22 — and ~224 m behind ring 2 (the first v3
+  attempt at ~70 m let the passed green ring swallow the aircraft; rejected
+  after viewing). Cockpit: (230, 28, 620), heading 270 — runway near end
+  ~60 m ahead. Runway: (-210, 28, 668), heading 90 — plane flies ~48 m
+  south of the centreline so the strip + edge lights lead in on the left
+  instead of hiding behind the aircraft (the on-centreline attempt hid the
+  near runway behind the plane; rejected after viewing). Rings: (95, 138,
+  -530), heading 198, roll 0.3 — ring 4 ~90 m ahead, sun flaring at the
+  left edge. All staged altitudes checked against terrainHeight so no
+  TERRAIN warning fires in any shot.
+- `game/index.html`: subtle cinematic vignette (radial gradient, DOM only,
+  never over the HUD); in cockpit view the message pill rides just under
+  the top HUD row (top: 104px) instead of overlapping the gauge clusters.
+- `game/src/game.js`: REAL BUG FIX found by the v3 play-test — Enter never
+  restarted from the crash/score screens (two separate `pressed('Enter')`
+  checks; pressed() consumes the key on the first check, so the second
+  always missed). Now a single pressed() call branches on phase. Present
+  since v1; R always worked, which is why it went unnoticed.
+- `game/src/config.js`: RINGS.visualRadius 16 (passRadius stays 15).
+
+### Iteration shots (all viewed at full size; scratch in ~/workspace/makefun/flight-v3-scratch/)
+- `v3-1-cover.jpg`: first v3 cover — sun + volcano + patchwork terrain all
+  landed, but the passed green ring at ~70 m swallowed the plane; REJECTED.
+- `v3-1-cover-b.jpg`: ring at ~224 m, good composition, but smoke still a
+  stack of grey discs; roll 0.35 made the wing slash the whole frame.
+- `v3-1-cover-c.jpg`: smoke softened to one grey ball, clouds paler.
+- `v3-1-cover-d.jpg` → new `1-cover.jpg`: roll 0.22, fuselage/tail/gear
+  readable again. KEPT (108,207 B).
+- `v3-2-cockpit.jpg`: FINAL banner fixed (now top), but bottom gauge row
+  cut off by the raised camera. `v3-2-cockpit-b.jpg` + `final-2-cockpit.jpg`
+  (clusters raised): all 8 gauges fully lit, runway + lights ahead, tents
+  left, sun right. KEPT (140,054 B).
+- `v3-3-runway.jpg`: plane over the runway at 16 m — TERRAIN warning fired
+  and the strip hid behind the plane. `v3-3-runway-b.jpg` (before threshold,
+  28 m): warning gone, village/lighthouse/tents visible, strip still small.
+  `v3-3-runway-c.jpg` (on centreline, 30 m out): near runway still hidden
+  behind the aircraft. `v3-3-runway-d.jpg` → new `3-runway.jpg`: offset
+  48 m south, strip + edge lights lead in on the left. KEPT (91,816 B).
+- `v3-4-rings.jpg` → new `4-rings.jpg`: big gold ring with halo ~90 m
+  ahead, banking plane, sun flare + glitter path left, beach/palms/sea
+  right. KEPT, unchanged through the cloud-softening round (94,221 B).
+- Rendering is deterministic: the final cockpit shot captured 3 times,
+  pixel-identical (0 differing pixels); an earlier 55-byte difference
+  between two cockpit captures traced to the cloud/smoke tweak between
+  them, not to nondeterminism.
+
+### Play-test (headless Chromium, real key events via CDP, after the v3 changes)
+- Title → ENTER (held) → flying. Full throttle + W: airborne, alt 22.1 m,
+  speed 28.8 m/s, throttle 100%, fuel 98.8%.
+- Ring: teleport onto ring 1 → ringsPassed 1, score +250.
+- Landing: gentle final onto runway → phase `scored`, score 1197
+  (250 ring + 750 gentle landing + 197 fuel), best saved.
+- Crash: placed over the volcano → phase `crashed`, cause "Clipped the
+  terrain — the volcano does not forgive a low pass." Enter (held) → title
+  (was broken before the fix); R → title. C toggles cockpit camera in live
+  play: `aircraft.cockpit.visible` false → true → false; live cockpit frame
+  viewed (`play-test-v3-cockpit.jpg`): all 8 gauges lit, FINAL pill at top,
+  runway + edge lights ahead.
+- ?shot=start → title, ?shot=end → scored, both `__shotReady` true; score
+  screen viewed (`play-test-v3-scored.jpg`): breakdown lines legible over
+  the vignette-darkened runway scene.
+- No page exceptions in any run. Harness note: back-to-back keyDown/keyUp
+  can be missed between rAF frames — hold keys ~400 ms in CDP play-tests
+  (`flight-v3-crashtest2.mjs`).
+
+### Dossier build v3 (run twice, one command)
+```
+MAKEFUN_OUTPUT_DIR=~/workspace/makefun/flight-v3-verify/a node main.ts && MAKEFUN_OUTPUT_DIR=~/workspace/makefun/flight-v3-verify/b node main.ts
+```
+- Both runs wrote dossier.json + game/ + screenshots/.
+- sha256 both runs: `2a9a273628f3371583c4b7bdd4fab3f4efd8e961c29119bd8ab4e65ea4f45db9` — DETERMINISTIC. Differs from v2.1's
+  `5d562b35cef9202bd3400805923d439f304dfdf3f0181a4331108b8029953e15`
+  (new screenshots + seven source files, as expected).
+- game/: 747,787 bytes, 12 files, no symlinks. Screenshots: 4 JPEGs, all
+  1280×720, each ≤ 256 KiB (1-cover 108,207 B; 2-cockpit 140,054 B;
+  3-runway 91,816 B; 4-rings 94,221 B). index.html 7,717 B. No external
+  refs in game sources. README / LICENSE / .makefun/owner.json /
+  vendor/makefun-game.ts UNCHANGED (git diff clean).
+
+### §6 gate (v3)
+- U1 intake hygiene: n/a for a build-only round (no submit; coordinator
+  owns bundle/submit). U2 determinism ✓ (dossier identical twice; renders
+  pixel-identical across repeats). U3 dev benchmark: grade-local
+  unavailable for this bounty (house grades on submission — recorded in
+  v1); gate measure = screenshot review + full-loop play-test, both done.
+  U4 field check: 6,258 ranked / 50 paid places = top ~0.8% needed; v3
+  shots are clearly stronger than v2.1 on every frame (see verdict below),
+  but no measured standing exists before R3 judging. U5 dead spend: this
+  round kept every change it made (4 rejected staging variants were
+  shot-level tries, not discarded code). U6 resubmit plan: v3 is the R3
+  improvement round; coordinator submits before the 27 Nov 07:57 WIB
+  cutoff. U7 winner-pattern: rich 3D visuals + complete game in screenshots
+  (unchanged mechanism, deepened).
+
+### Verdict (builder's honest read, frame by frame vs v2.1)
+- 1-cover: CLEARLY BETTER. Big glowing sun with halo at the left, red
+  volcanic slopes with a soft smoke puff, patchwork fields + sand + lagoon,
+  green + gold rings ahead, and a much bigger banking plane (no prop-disc
+  artefact). v2.1 had none of the sun, flat green, small flat plane.
+- 2-cockpit: CLEARLY BETTER. Same strong panel, now fully in frame with
+  the FINAL banner clear of it, nose cone smaller, runway + edge lights
+  much bigger ahead, tents/palms/sea/sun all reading. v2.1's runway was a
+  distant sliver and the banner overlapped the gauges.
+- 3-runway: CLEARLY BETTER (was the weakest). Bigger plane, runway + edge
+  lights leading in on the left, village + lighthouse + tents + palms on
+  the right, lagoon on the left, ring in the distance. v2.1 was an empty
+  green field with a tiny strip.
+- 4-rings: CLEARLY BETTER. Ring ~3× bigger in frame with a halo, plane
+  bigger and banking, sun flare + glitter path on the sea, beach and palms
+  below. v2.1's ring was small and distant, sun clipped, clouds blobby.
+- Overall: every shot is visibly richer and more dramatic than its v2.1
+  version, with no new artefacts introduced that I can see. Whether that
+  closes the gap to top 5 of 6,258 I cannot know — the field includes
+  detailed 3D sims and the judge is pairwise — but v3 is the strongest
+  version of this entry by a clear margin, and it is the version I would
+  submit for R3.
