@@ -38,6 +38,7 @@ function passRings(api, count) {
   }
   api.state.ringsPassed = count;
   api.state.score = count * 250;
+  api.state.combo = count;
 }
 
 /** Stage `name` on the live game and leave the screen it should show. */
@@ -75,10 +76,12 @@ export function stageShot(api, name, seed) {
     // closer and lower than v2 (runway near end ~60 m ahead), so the strip and
     // its edge lights read big instead of a distant sliver. Altitude 28 m
     // keeps the terrain warning quiet over the approach ground (~10 m).
+    // v4: the cockpit camera's look-down eased (render.js), so the beige nose
+    // triangle shrinks, and the new canopy frame rails add depth up top.
     s.camera = 'cockpit';
     place(api, 230, 28, 620, 270, 32, 0.45);
     api.aircraft.prop.rotation.z = 1.2;
-    s.pitch = -0.04;
+    s.pitch = -0.02;
     s.time = 168; s.fuel = 41;
     passRings(api, 8);
     api.say('FINAL — runway ahead, hold 60 kts, flare over the numbers');
@@ -86,23 +89,27 @@ export function stageShot(api, name, seed) {
     return;
   }
   if (name === 'runway') {
-    // Low pass down the lit runway at dusk: the plane flies ~48 m south of
-    // the centreline (28 m up, clearance ~17 m over the ~9 m approach
-    // ground, so the terrain warning stays quiet), so the strip and its
-    // lights lead the eye in on the LEFT instead of hiding behind the
-    // aircraft, with the beach tents, village and lighthouse on the right
-    // and the lagoon on the left.
-    place(api, -210, 28, 668, 90, 44, 0.85);
+    // LOW final approach (v4 re-choreography — the v3 low pass still read
+    // distant): the plane is on the centreline 110 m out from the west
+    // threshold at 28 m, gear down, so the strip, its threshold bars and the
+    // red/white PAPI lights fill the lower frame and the plane reads big and
+    // close. Ground along the approach is ~9 m, so 28 m keeps the terrain
+    // warning quiet; the chase camera pulls in to 9.5 m.
+    s.chaseDist = 9.5;
+    place(api, -280, 28, 620, 90, 30, 0.45);
+    s.pitch = -0.06;
     s.time = 12; s.fuel = 96;
-    api.say('LOW PASS — gear down, lights on, crowd on the beach');
-    settle(api, 0.5);
-    s.roll = 0.15;
+    api.say('FINAL — runway ahead, PAPI lights in sight, flare over the numbers');
+    settle(api, 0.4);
+    s.roll = 0.05;
     return;
   }
   if (name === 'rings') {
     // Ring-course action: the next gold ring is ~90 m ahead and fills the
     // frame, the low sun flares at the left edge, the coast runs away right.
     // Heading 198 keeps the ring just left of centre and the sun in frame.
+    // v4: the dark storm cell at (-60, 150, -700) sits ~230 m ahead-right in
+    // frame, and the HUD shows the combo streak (x3) and the next-ring arrow.
     place(api, 95, 138, -530, 198, 38, 0.8);
     s.time = 96; s.fuel = 63;
     passRings(api, 3);
@@ -121,7 +128,12 @@ export function stageShot(api, name, seed) {
   // The plane sits ~224 m behind ring 2 — close enough to read big, far
   // enough that the passed green ring does not swallow the aircraft as it did
   // in the first v3 cover attempt at ~70 m.)
-  api.input.look.x = 0.5;
+  // v4: the chase camera pulls in to 10.5 m so the banking aircraft is bigger
+  // and closer; the volcano plume is a rising column now (no floating grey
+  // sphere); the sun is bigger with a stronger halo; a cyan boost ring sits
+  // ahead on the course.
+  api.input.look.x = 0.35;
+  s.chaseDist = 10.5;
   place(api, 360, 95, 260, 208, 36, 0.75);
   s.time = 74; s.fuel = 82;
   passRings(api, 2);

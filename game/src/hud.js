@@ -20,6 +20,13 @@ export function buildHud() {
     rings: document.getElementById('hud-rings'),
     score: document.getElementById('hud-score'),
     timer: document.getElementById('hud-timer'),
+    combo: document.getElementById('hud-combo'),
+    comboRow: document.getElementById('hud-combo-row'),
+    boost: document.getElementById('hud-boost'),
+    boostRow: document.getElementById('hud-boost-row'),
+    arrow: document.getElementById('hud-arrow'),
+    arrowRow: document.getElementById('hud-arrow-row'),
+    arrowDist: document.getElementById('hud-arrow-dist'),
     warn: document.getElementById('hud-warn'),
     msg: document.getElementById('hud-msg'),
     title: document.getElementById('screen-title'),
@@ -56,6 +63,26 @@ export function updateHud(state) {
   els.rings.textContent = `${state.ringsPassed} / ${state.ringTotal}`;
   els.score.textContent = `${state.score}`;
   els.timer.textContent = fmtTime(state.time);
+  // Combo streak: only shown once a chain is going, so the HUD stays clean.
+  els.combo.textContent = state.combo >= 2 ? `x${state.combo}` : '—';
+  els.comboRow.style.visibility = state.combo >= 2 ? 'visible' : 'hidden';
+  // Boost surge countdown while a boost ring's speed surge is live.
+  els.boost.textContent = state.boostTimer > 0 ? `${Math.ceil(state.boostTimer)}s` : '—';
+  els.boostRow.style.visibility = state.boostTimer > 0 ? 'visible' : 'hidden';
+  // Next-ring arrow: bearing to the next unflown gold ring, relative to the
+  // nose (0 deg = straight ahead). The arrow rotates; distance in metres.
+  if (state.nextRingPos && state.phase === SCREENS.FLYING) {
+    const dx = state.nextRingPos.x - state.pos.x;
+    const dz = state.nextRingPos.z - state.pos.z;
+    const bearing = Math.atan2(dx, dz);
+    let rel = (bearing - state.heading) * 180 / Math.PI;
+    rel = ((rel + 540) % 360) - 180;
+    els.arrow.style.transform = `rotate(${rel}deg)`;
+    els.arrowDist.textContent = `${Math.round(Math.hypot(dx, dz))} m`;
+    els.arrowRow.style.visibility = 'visible';
+  } else {
+    els.arrowRow.style.visibility = 'hidden';
+  }
   if (state.best > 0) els.best.textContent = `BEST ${state.best}`;
 
   // Warnings: stall, low fuel, terrain — the ones that change a pilot's decisions.
@@ -64,6 +91,7 @@ export function updateHud(state) {
     if (state.speed < 16 && !state.onGround) warnings.push('STALL — NOSE DOWN, POWER UP');
     if (state.fuel < 20 && state.fuel > 0) warnings.push('LOW FUEL — LAND SOON');
     if (state.fuel <= 0) warnings.push('FUEL EMPTY — GLIDING, FIND THE RUNWAY');
+    if (state.inStorm) warnings.push('IN STORM CELL — SPEED LOST');
     if (state.pos.y - state.groundY < 15 && !state.onGround && state.speed > 20) warnings.push('TERRAIN — PULL UP');
   }
   els.warn.textContent = warnings.join('  •  ');

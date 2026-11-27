@@ -414,3 +414,25 @@ MAKEFUN_OUTPUT_DIR=~/workspace/makefun/flight-v3-verify/a node main.ts && MAKEFU
   detailed 3D sims and the judge is pairwise — but v3 is the strongest
   version of this entry by a clear margin, and it is the version I would
   submit for R3.
+
+## v4 — top-5 push, Round 4/final (27 Nov ~22:00–23:15 WIB)
+- Context: v2.1 ranked R2 #6,408/13,681; v3 ranked R3 #2,902/17,578 (win rate 483805). Rivals around #2,897–2,907 are mostly "3D Flight Simulator / 3D Tactical Flight Simulator" with named settings. R4/final entries close 28 Nov 07:57 WIB. DO NOT SUBMIT — coordinator submits.
+- Fixes vs v3 (coordinator's notes): cover's grey smoke ball; runway still small/distant; cockpit's big beige nose triangle; keep the strong gauge panel and the big ring with halo.
+- New visible depth (all real, working mechanics, play-tested):
+  - Boost rings (config.js BOOST, terrain.js buildBoostRings): 3 cyan gates, +150 pts and a 6 s speed surge (target x1.35 + instant +14 m/s kick). Distinct from gold rings.
+  - Storm cells (config.js STORM, terrain.js buildStormCells): 3 dark thunderheads with strobing lightning bolts; entering one costs 50 pts, multiplies speed x0.82, breaks the combo.
+  - Combo/streak counter in the HUD (right panel, shows from x2) + a next-ring direction arrow (bearing to the next unflown gold ring + distance in metres).
+  - Runway pad fix (terrain.js terrainHeight): the old pad faded from the centre, so the strip's ends sat ~4 m below the surrounding ground and the near half of the runway was buried under its own terrain — that is why the v3 final-approach shot still read small. The pad is now fully flat (4.2 m) over the whole strip, blending out 60 m past each end / 70 m to each side. Verified numerically (flat 4.2 from x=-175 to +175).
+  - Volcano plume (terrain.js): the 3-sphere smoke ball is gone — now an 8-puff rising column that grows, thins and drifts downwind, plus a glowing crater rim and embers.
+  - Sun: bigger disc (115→140) + stronger halo. Thin ray planes were tried and removed — they read as white sticks.
+  - Storm puffs use unlit basic material (Lambert faced away from the sun rendered near-black).
+  - Cover: chase camera 11.5→10.5 m, look offset 0.5→0.35 — bigger, closer banking aircraft. (8.5 m was tried first: the wing swallowed the frame.)
+  - Cockpit: camera look-down 7.5→5.5 m, so the beige nose triangle shrinks. A top rail + slanted canopy rails were tried and removed — from the pilot's seat they read as giant black bars across the windscreen; the slim posts + small sills under the clusters stay.
+  - Runway shot re-choreographed as a LOW final approach: plane on the centreline 110 m out from the west threshold at 28 m (approach ground ~9 m, so the terrain warning stays quiet), chase 9.5 m — strip, threshold bars and red/white PAPI lights now fill the frame.
+  - Rings shot: storm cell moved to (-60, 150, -700) so it reads in frame ahead-right; HUD shows COMBO x3 + the next-ring arrow.
+  - COMBO/BOOST moved from the top score row into the right HUD panel — the wider top row overlapped the HEADING gauge in the first v4 cover.
+- Screenshots: all 4 re-shot at 1280x720 via ?shot= staging + real CDP renders (cached chromium_headless_shell-1148): 1-cover.jpg 116,106 B; 2-cockpit.jpg 144,186 B; 3-runway.jpg 100,824 B; 4-rings.jpg 100,676 B — all ≤256 KiB.
+- Dossier: built twice under ~/workspace/makefun/flight-v4-verify/ (a + b): sha256 69925bce185c55736f36782879ad95dbf1dff26a1888995f83b8692f6cb9a0d6 BOTH — deterministic, differs from v3's 2a9a273628f3371583c4b7bdd4fab3f4efd8e961c29119bd8ab4e65ea4f45db9. Dossier 710,928 B, 4 images, text 92,154 B. game/ 761,368 B, index.html 8,862 B.
+- No external http(s) refs in game sources (only localhost comments in main.ts/serve.ts and the vendored three.min.js's internal console.warn/doc strings, as in v3). LICENSE MIT, README updated (boost/storm/combo/PAPI), owner.json unchanged (wallet 7pwWzcbLEUQ8E4bEZX3mSsTvkftQYYn5Ub9ABbfgrPwN), vendor/makefun-game.ts sha256 matches the kit copy (dc671875…).
+- Play-test (headless Chromium, CDP real key events + a deterministic api.step loop test): title → Enter → takeoff (speed 58, alt 91.1 m, airborne) → gold ring +250 (rings 1, score 250) → boost ring +150 (score 400, combo x2, boostTimer 5.9 s, speed 44.9) → storm cell −50 (score 350, combo 0, inStorm true, speed 26.4) → storm cleared → gentle landing SCORED 939, landedSoft true → Enter restart → volcano crash ("Clipped the terrain — the volcano does not forgive a low pass.") → R restart → C camera toggle both ways (cockpit panel visible only in cockpit view). ?shot=start and ?shot=end stage cleanly. Zero page exceptions in both runs. Note: the CDP key-event landing check read "flying" at 4 s because headless rAF runs slower than real time — the deterministic step-loop test is the authoritative landing proof (scored 939).
+- GitHub: commit <COMMIT_SHA> pushed to main on top of 83f88772 (gh.py push-dir, verified via GitHub API). Local snapshot committed in the working dir so the tree is clean for bundling.

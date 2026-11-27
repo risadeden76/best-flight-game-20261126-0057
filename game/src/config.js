@@ -66,8 +66,16 @@ export const RUNWAY = {
 
 export const RINGS = { count: 8, radius: 13, visualRadius: 16, points: 250, passRadius: 15 };
 
+/** Cyan boost rings: fewer, faster, worth +150 and a 6 s speed surge. */
+export const BOOST = { count: 3, radius: 10, visualRadius: 12, points: 150, passRadius: 13, speedKick: 14, surgeSeconds: 6 };
+
+/** Storm cells: dark cells to dodge — flying in costs speed and 50 points. */
+export const STORM = { count: 3, radius: 48, speedFactor: 0.82, pointsPenalty: 50 };
+
 export const SCORE = {
   ring: 250,
+  boost: 150,
+  stormPenalty: 50,
   landing: 500,
   landingSoftBonus: 250,   // gentle touchdown on the centreline
   timeParSeconds: 240,     // beating par adds up to this many points

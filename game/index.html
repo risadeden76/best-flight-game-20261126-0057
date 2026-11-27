@@ -25,6 +25,13 @@
   #hud-score-row { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; }
   .chip { padding: 8px 14px; font-size: 14px; }
   .chip b { font-size: 18px; }
+  #hud-combo { color: #7dffb0; }
+  #hud-boost { color: #22d3ee; }
+  /* Next-ring arrow: points at the next unflown ring relative to the nose,
+     so the pilot always knows which way to turn without hunting. */
+  #hud-arrow-row { position: absolute; top: 66px; left: 50%; transform: translateX(-50%); padding: 6px 14px; font-size: 13px; letter-spacing: .08em; display: flex; gap: 8px; align-items: center; }
+  #hud-arrow { display: inline-block; font-size: 18px; color: #ffc23d; transition: transform .15s linear; }
+  #hud-arrow-dist { font-size: 14px; }
   #hud-warn { position: absolute; top: 96px; left: 50%; transform: translateX(-50%); color: #ff5a3c; font-weight: 800; font-size: 20px; letter-spacing: .06em; animation: blink 0.7s steps(2) infinite; }
   @keyframes blink { 50% { opacity: .25; } }
   #hud-msg { position: absolute; bottom: 92px; left: 50%; transform: translateX(-50%); font-size: 17px; font-weight: 600; background: rgba(16,12,10,.6); padding: 8px 18px; border-radius: 20px; transition: opacity .4s; white-space: nowrap; }
@@ -71,11 +78,14 @@
     <div class="chip panel">SCORE <b id="hud-score">0</b></div>
     <div class="chip panel">TIME <b id="hud-timer">00:00</b></div>
   </div>
+  <div id="hud-arrow-row" class="panel"><span id="hud-arrow">▲</span><span id="hud-arrow-label">NEXT RING</span><b id="hud-arrow-dist"></b></div>
   <div id="hud-right" class="panel">
     <div class="row"><span>THROTTLE</span><b id="hud-thr">0%</b></div>
     <div class="bar"><div id="hud-thr-bar" style="width:0%"></div></div>
     <div class="row"><span>FUEL</span><b id="hud-fuel">100%</b></div>
     <div class="bar"><div id="hud-fuel-bar" style="width:100%"></div></div>
+    <div class="row" id="hud-combo-row"><span>COMBO</span><b id="hud-combo">—</b></div>
+    <div class="row" id="hud-boost-row"><span>BOOST</span><b id="hud-boost">—</b></div>
   </div>
   <div id="hud-warn"></div>
   <div id="hud-msg"></div>
@@ -92,6 +102,9 @@
     the fuel runs dry.</p>
     <div class="missions">
       <div><b>◆ RING RUN</b> — thread all 8 gold rings (+250 each)</div>
+      <div><b>◆ BOOST RINGS</b> — cyan gates: +150 and a speed surge</div>
+      <div><b>◆ STORM CELLS</b> — dodge the dark thunderheads (−50, speed lost)</div>
+      <div><b>◆ COMBO</b> — chain rings without a storm hit to build your streak</div>
       <div><b>◆ GOLDEN LANDING</b> — land back on the runway (+500, +250 if gentle)</div>
       <div><b>◆ FUEL WATCH</b> — every percent of fuel left is +2 points</div>
     </div>

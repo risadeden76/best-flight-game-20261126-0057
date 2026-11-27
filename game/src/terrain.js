@@ -37,8 +37,15 @@ export function terrainHeight(x, z) {
   const dl = Math.hypot(x - LAGOON.x, z - LAGOON.z);
   if (dl < LAGOON.radius) h = Math.min(h, 1.2 + 2.5 * (dl / LAGOON.radius));
   // Flatten a pad for the coastal runway so takeoffs and landings are fair.
+  // The pad is fully flat (pad = 1) over the whole strip, then blends out
+  // over 60 m past each end and 70 m to each side. (The old formula faded
+  // from the centre, so the strip's ends sat ~4 m below the surrounding
+  // ground — the runway read as a distant sliver from the final approach
+  // because the near half was buried under its own terrain.)
   const rx = Math.abs(x - RUNWAY.x); const rz = Math.abs(z - RUNWAY.z);
-  const pad = Math.max(0, 1 - Math.max(rx / (RUNWAY.length / 2 + 60), rz / 110));
+  const padX = 1 - Math.max(0, (rx - RUNWAY.length / 2) / 60);
+  const padZ = 1 - Math.max(0, (rz - 40) / 70);
+  const pad = Math.max(0, Math.min(padX, padZ));
   if (pad > 0) h = h * (1 - pad) + RUNWAY.surfaceY * pad;
   // Open sea outside the island.
   if (dist > 1150) h = -6 - (dist - 1150) * 0.01;
@@ -113,7 +120,10 @@ export function buildTerrain(scene) {
   glitterCore.position.set(-820, 0.7, -380);
   scene.add(glitterCore);
 
-  // Volcano crater glow: an ember disc plus a lazy smoke column.
+  // Volcano crater glow: an ember disc, a glowing rim, and a rising plume.
+  // The plume is a column of puffs that grows, thins and drifts downwind as
+  // it climbs, so it reads as smoke leaving the crater — never as a ball
+  // floating above the mountain (the v3 cover's grey sphere is gone).
   const crater = new THREE.Mesh(
     new THREE.CircleGeometry(46, 24),
     new THREE.MeshBasicMaterial({ color: PALETTE.lava }),
@@ -121,12 +131,35 @@ export function buildTerrain(scene) {
   crater.rotation.x = -Math.PI / 2;
   crater.position.set(VOLCANO.x, terrainHeight(VOLCANO.x, VOLCANO.z) + 1.5, VOLCANO.z);
   scene.add(crater);
-  const smokeMat = new THREE.MeshLambertMaterial({ color: 0x8a7a72, transparent: true, opacity: 0.35 });
-  for (let i = 0; i < 3; i += 1) {
-    const puff = new THREE.Mesh(new THREE.SphereGeometry(30 + i * 8, 10, 8), smokeMat);
-    puff.position.set(VOLCANO.x + i * 8, terrainHeight(VOLCANO.x, VOLCANO.z) + 26 + i * 10, VOLCANO.z - i * 5);
-    puff.scale.y = 0.9;
+  const rim = new THREE.Mesh(
+    new THREE.TorusGeometry(46, 3.5, 8, 32),
+    new THREE.MeshBasicMaterial({ color: 0xff8a3c }),
+  );
+  rim.rotation.x = -Math.PI / 2;
+  rim.position.set(VOLCANO.x, terrainHeight(VOLCANO.x, VOLCANO.z) + 2.5, VOLCANO.z);
+  scene.add(rim);
+  const craterTop = terrainHeight(VOLCANO.x, VOLCANO.z);
+  // A soft, wide column: many overlapping puffs with small size steps and
+  // jittered offsets, so it merges into one rising smoke column instead of
+  // a stack of discs or a floating ball (the v3 cover's grey sphere is gone).
+  const plumeCols = [0x4a3f3a, 0x5d4f48, 0x6e5c52, 0x7d6a5e, 0x8a7a72, 0x97867c, 0xa39088, 0xab9c92];
+  const plumeJitter = [[0, 0], [7, 4], [-5, 7], [10, 2], [-8, 9], [4, 12], [-3, 5], [9, 10]];
+  for (let i = 0; i < 8; i += 1) {
+    const puff = new THREE.Mesh(
+      new THREE.SphereGeometry(24 + i * 3.5, 10, 8),
+      new THREE.MeshLambertMaterial({ color: plumeCols[i], transparent: true, opacity: 0.42 - i * 0.035 }),
+    );
+    // Drifts east (+x) and south (+z) with the wind as it rises and widens.
+    puff.position.set(VOLCANO.x + i * 7 + plumeJitter[i][0], craterTop + 10 + i * 13, VOLCANO.z + i * 4 + plumeJitter[i][1]);
+    puff.scale.y = 0.75;
     scene.add(puff);
+  }
+  // Embers: a few bright sparks just above the crater, catching the light.
+  const emberMat = new THREE.MeshBasicMaterial({ color: 0xffc23d });
+  for (const [ex, ey, ez] of [[-12, 8, 6], [10, 14, -8], [0, 20, 12], [18, 6, 4]]) {
+    const ember = new THREE.Mesh(new THREE.SphereGeometry(1.6, 6, 5), emberMat);
+    ember.position.set(VOLCANO.x + ex, craterTop + ey, VOLCANO.z + ez);
+    scene.add(ember);
   }
   return { volcano: VOLCANO };
 }
@@ -378,8 +411,109 @@ export function buildRunway(scene) {
     lamp.position.set(RUNWAY.x + side * RUNWAY.length / 2, RUNWAY.surfaceY + 1, RUNWAY.z);
     group.add(lamp);
   }
+  // Threshold bars: white piano keys across the strip at both ends, so the
+  // runway reads as a runway from the final approach, not a grey slab.
+  const barMat = new THREE.MeshBasicMaterial({ color: PALETTE.runwayMark });
+  for (const end of [-1, 1]) {
+    for (let k = -3; k <= 3; k += 1) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(9, 0.2, 2.2), barMat);
+      bar.position.set(RUNWAY.x + end * (RUNWAY.length / 2 - 10), RUNWAY.surfaceY + 0.4, RUNWAY.z + k * 3.2);
+      group.add(bar);
+    }
+  }
+  // PAPI lights: four boxes beside the west threshold (red/white pairs), the
+  // glide-path cue a pilot watches on final — two red, two white on slope.
+  const papiRed = new THREE.MeshBasicMaterial({ color: 0xff2a1a });
+  const papiWhite = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const papiX = RUNWAY.x - RUNWAY.length / 2 + 24;
+  for (let k = 0; k < 4; k += 1) {
+    const box = new THREE.Mesh(
+      new THREE.BoxGeometry(2.6, 1.6, 2.6),
+      k < 2 ? papiRed : papiWhite,
+    );
+    box.position.set(papiX, RUNWAY.surfaceY + 1.2, RUNWAY.z - RUNWAY.width / 2 - 9 - k * 4.5);
+    group.add(box);
+  }
   scene.add(group);
   return group;
+}
+
+/** Cyan boost rings: three gates between the gold rings — thread one for
+ * +150 points and a 6-second speed surge. Smaller and cyan, never gold. */
+export function buildBoostRings(scene) {
+  const group = new THREE.Group();
+  const boostRings = [];
+  const course = [[300, 90, 140], [-200, 130, -420], [-380, 105, 30]];
+  const cyan = 0x22d3ee;
+  for (let i = 0; i < course.length; i += 1) {
+    const [x, y, z] = course[i];
+    const mesh = new THREE.Mesh(
+      new THREE.TorusGeometry(12, 1.8, 12, 48),
+      new THREE.MeshBasicMaterial({ color: cyan }),
+    );
+    mesh.position.set(x, y, z);
+    mesh.lookAt(0, 80, 0);
+    group.add(mesh);
+    const halo = new THREE.Mesh(
+      new THREE.TorusGeometry(15, 0.7, 8, 48),
+      new THREE.MeshBasicMaterial({ color: cyan, transparent: true, opacity: 0.3 }),
+    );
+    halo.position.copy(mesh.position);
+    halo.lookAt(0, 80, 0);
+    group.add(halo);
+    const beacon = new THREE.Mesh(
+      new THREE.SphereGeometry(2.0, 8, 6),
+      new THREE.MeshBasicMaterial({ color: cyan }),
+    );
+    beacon.position.set(x, y + 18, z);
+    group.add(beacon);
+    boostRings.push({ mesh, beacon, pos: new THREE.Vector3(x, y, z), passed: false });
+  }
+  scene.add(group);
+  return boostRings;
+}
+
+/** Storm cells: three dark thunderheads off the ring course, each with a
+ * lightning bolt that flickers. Flying inside one costs speed and points. */
+export function buildStormCells(scene) {
+  const group = new THREE.Group();
+  const cells = [];
+  const spots = [[-60, 150, -700], [420, 155, -180], [-650, 135, 60]];
+  // Unlit basic material: a Lambert thunderhead faces away from the low sun
+  // and renders near-black; basic keeps it a readable dark grey-purple.
+  const darkMat = new THREE.MeshBasicMaterial({ color: 0x4a4a63, transparent: true, opacity: 0.85 });
+  const bellyMat = new THREE.MeshBasicMaterial({ color: 0x5d5470, transparent: true, opacity: 0.82 });
+  for (let i = 0; i < spots.length; i += 1) {
+    const [x, y, z] = spots[i];
+    const cell = new THREE.Group();
+    for (let p = 0; p < 6; p += 1) {
+      const puff = new THREE.Mesh(new THREE.SphereGeometry(26 + (p % 3) * 9, 10, 8), p < 4 ? darkMat : bellyMat);
+      puff.position.set((p - 2.5) * 22, (p % 2) * 10, ((p * 7) % 3 - 1) * 18);
+      puff.scale.y = 0.55;
+      cell.add(puff);
+    }
+    // Lightning bolt: a slim bright zig-zag hanging under the cell, flickered
+    // by the game loop so it strobes instead of glowing steadily.
+    const boltMat = new THREE.MeshBasicMaterial({ color: 0xfff2a8 });
+    const bolt = new THREE.Group();
+    let bx = 0; let by = -18;
+    for (let s = 0; s < 4; s += 1) {
+      const seg = new THREE.Mesh(new THREE.BoxGeometry(1.6, 12, 1.6), boltMat);
+      const nx = bx + (s % 2 === 0 ? 4 : -4);
+      seg.position.set((bx + nx) / 2, by - 5, 0);
+      seg.rotation.z = Math.atan2(nx - bx, 10);
+      bolt.add(seg);
+      bx = nx; by -= 10;
+    }
+    bolt.position.set(6, -6, 8);
+    bolt.visible = false;
+    cell.add(bolt);
+    cell.position.set(x, y, z);
+    group.add(cell);
+    cells.push({ pos: new THREE.Vector3(x, y, z), radius: 48, bolt, group: cell });
+  }
+  scene.add(group);
+  return cells;
 }
 
 /** The ring course: an arc around the island, each ring a glowing torus. */
@@ -427,23 +561,26 @@ export function buildRings(scene, seed) {
 /** A low sun disc on the horizon plus a warm haze band, for the golden-hour read. */
 export function buildSun(scene) {
   const group = new THREE.Group();
+  // The low sun itself: a bigger disc and a stronger halo carry the drama
+  // (thin ray planes were tried in v4 and read as white sticks, so they are
+  // gone for good — the disc + halo do the work instead).
   const sun = new THREE.Mesh(
-    new THREE.CircleGeometry(115, 32),
+    new THREE.CircleGeometry(140, 32),
     new THREE.MeshBasicMaterial({ color: 0xffd27a, fog: false }),
   );
   sun.position.set(-1900, 150, -1100);
   sun.lookAt(0, 60, 0);
   group.add(sun);
   const halo = new THREE.Mesh(
-    new THREE.CircleGeometry(220, 32),
-    new THREE.MeshBasicMaterial({ color: 0xff9e57, transparent: true, opacity: 0.4, fog: false }),
+    new THREE.CircleGeometry(260, 32),
+    new THREE.MeshBasicMaterial({ color: 0xff9e57, transparent: true, opacity: 0.45, fog: false }),
   );
   halo.position.copy(sun.position).multiplyScalar(1.001);
   halo.lookAt(0, 60, 0);
   group.add(halo);
   const halo2 = new THREE.Mesh(
-    new THREE.CircleGeometry(360, 32),
-    new THREE.MeshBasicMaterial({ color: 0xff9e57, transparent: true, opacity: 0.16, fog: false }),
+    new THREE.CircleGeometry(420, 32),
+    new THREE.MeshBasicMaterial({ color: 0xff9e57, transparent: true, opacity: 0.18, fog: false }),
   );
   halo2.position.copy(sun.position).multiplyScalar(1.002);
   halo2.lookAt(0, 60, 0);

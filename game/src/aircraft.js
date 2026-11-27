@@ -270,6 +270,16 @@ export function buildAircraft() {
     post.rotation.x = -0.1;
     cockpit.add(post);
   }
+  // Canopy frame depth (v4): a short sill under each gauge cluster grounds
+  // the panel in the airframe. (A top rail and slanted side rails were tried
+  // first and read as giant black bars across the windscreen from the
+  // pilot's seat — they sit too close to the cockpit camera — so they are
+  // gone; the slim windscreen posts above already frame the view.)
+  for (const side of [-1, 1]) {
+    const sill = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.08, 0.3), dark);
+    sill.position.set(side * 0.72, 0.52, 1.8);
+    cockpit.add(sill);
+  }
   // Cockpit-only: the panel clusters, throttle lever and windscreen posts are
   // visible ONLY from the pilot's seat. From the chase camera they poked up
   // above the wing behind the fuselage and read as a glitch, so render()

@@ -2,8 +2,8 @@
 // loop (take off, thread 8 rings, land back on the runway), crashes, fuel and score.
 // The plane flies an arcade model on purpose: throttle sets speed, pitch sets climb,
 // bank turns the nose, and below stall speed the wing gives up.
-import { STEP, PLANE, RUNWAY, RINGS, SCORE, BEST_KEY } from './config.js';
-import { setTerrainSeed, terrainHeight, buildTerrain, buildPalms, buildRocksAndBushes, buildVillage, buildBeachTents, buildClouds, buildRunway, buildRings, buildSun } from './terrain.js';
+import { STEP, PLANE, RUNWAY, RINGS, BOOST, STORM, SCORE, BEST_KEY } from './config.js';
+import { setTerrainSeed, terrainHeight, buildTerrain, buildPalms, buildRocksAndBushes, buildVillage, buildBeachTents, buildClouds, buildRunway, buildRings, buildBoostRings, buildStormCells, buildSun } from './terrain.js';
 import { buildAircraft, animateAircraft } from './aircraft.js';
 import { createRenderer, updateChaseCamera, updateCockpitCamera, placeChaseCamera } from './render.js';
 import { buildHud, updateHud, showScreen, SCREENS } from './hud.js';
@@ -26,6 +26,8 @@ export function createGame(seed) {
   buildClouds(scene);
   buildRunway(scene);
   const rings = buildRings(scene, seed);
+  const boostRings = buildBoostRings(scene);
+  const storms = buildStormCells(scene);
   buildSun(scene);
   const aircraft = buildAircraft();
   scene.add(aircraft.group);
@@ -43,6 +45,7 @@ export function createGame(seed) {
     message: '', messageTimer: 0, groundY: RUNWAY.surfaceY,
     best: Number(localStorage.getItem(BEST_KEY) || 0),
     cause: '', verticalSpeed: 0, landedSoft: false,
+    combo: 0, boostTimer: 0, inStorm: null, nextRingPos: null, chaseDist: 11.5,
   };
 
   function reset() {
@@ -52,10 +55,17 @@ export function createGame(seed) {
     state.score = 0; state.ringsPassed = 0; state.time = 0;
     state.onGround = true; state.message = ''; state.messageTimer = 0;
     state.cause = ''; state.verticalSpeed = 0; state.landedSoft = false;
+    state.combo = 0; state.boostTimer = 0; state.inStorm = null;
+    state.chaseDist = 11.5;
     for (const r of rings) {
       r.passed = false;
       r.mesh.material.color.setHex(0xffc23d);
       r.beacon.material.color.setHex(0xffc23d);
+    }
+    for (const b of boostRings) {
+      b.passed = false;
+      b.mesh.material.color.setHex(0x22d3ee);
+      b.beacon.material.color.setHex(0x22d3ee);
     }
     showScreen(SCREENS.TITLE);
     state.phase = SCREENS.TITLE;
@@ -128,8 +138,13 @@ export function createGame(seed) {
       state.fuel = Math.max(0, state.fuel - PLANE.fuelBurn * state.throttle * dt);
     }
 
-    // Speed chases the throttle target; the airbrake halves it.
+    // Speed chases the throttle target; the airbrake halves it. A boost-ring
+    // surge lifts the target 35% while it lasts.
     let target = state.throttle * PLANE.maxSpeed;
+    if (state.boostTimer > 0) {
+      target *= 1.35;
+      state.boostTimer -= dt;
+    }
     if (ctl.airbrake) target *= 0.5;
     const prevSpeed = state.speed;
     state.speed += clamp(target - state.speed, -PLANE.accel * dt, PLANE.accel * dt);
@@ -170,17 +185,51 @@ export function createGame(seed) {
     state.verticalSpeed = (state.speed - prevSpeed) * 0 + fwd.y * state.speed;
 
     // Rings, in order: fly through the next glowing ring to bank points.
+    // A chained ring grows the combo streak shown in the HUD.
     const next = rings.find((r) => !r.passed);
+    state.nextRingPos = next ? next.pos : null;
     if (next && state.pos.distanceTo(next.pos) < RINGS.passRadius) {
       next.passed = true;
       next.mesh.material.color.setHex(0x39d98a);
       next.beacon.material.color.setHex(0x39d98a);
       state.ringsPassed += 1;
+      state.combo += 1;
       state.score += SCORE.ring;
       audio.chime();
       say(state.ringsPassed === RINGS.count
         ? 'ALL 8 RINGS — now bring her home to the runway!'
-        : `RING ${state.ringsPassed} / ${RINGS.count}  +${SCORE.ring}`);
+        : `RING ${state.ringsPassed} / ${RINGS.count}  +${SCORE.ring}${state.combo >= 2 ? `  ·  COMBO x${state.combo}` : ''}`);
+    }
+
+    // Boost rings: cyan gates between the gold rings — +150 and a speed kick.
+    const boost = boostRings.find((b) => !b.passed);
+    if (boost && state.pos.distanceTo(boost.pos) < BOOST.passRadius) {
+      boost.passed = true;
+      boost.mesh.material.color.setHex(0x39d98a);
+      boost.beacon.material.color.setHex(0x39d98a);
+      state.combo += 1;
+      state.score += SCORE.boost;
+      state.speed = Math.min(state.speed + BOOST.speedKick, PLANE.maxSpeed + BOOST.speedKick);
+      state.boostTimer = BOOST.surgeSeconds;
+      audio.chime();
+      say(`BOOST RING  +${SCORE.boost} — speed surge ${BOOST.surgeSeconds}s!`);
+    }
+
+    // Storm cells: flying inside a dark cell costs speed and 50 points and
+    // breaks the combo. One hit per entry — leaving and re-entering can hit again.
+    let inside = null;
+    for (const cell of storms) {
+      if (state.pos.distanceTo(cell.pos) < STORM.radius) { inside = cell; break; }
+    }
+    if (inside && state.inStorm !== inside) {
+      state.inStorm = inside;
+      state.speed *= STORM.speedFactor;
+      state.score = Math.max(0, state.score - SCORE.stormPenalty);
+      state.combo = 0;
+      audio.alarm();
+      say(`STORM CELL — speed lost, −${SCORE.stormPenalty} points. Fly clear!`);
+    } else if (!inside) {
+      state.inStorm = null;
     }
 
     // Ground contact: runway landing, or a crash with a named cause.
@@ -231,12 +280,17 @@ export function createGame(seed) {
       updateCockpitCamera(cockpitCamera, aircraft.group);
       renderer.render(scene, cockpitCamera);
     } else {
-      updateChaseCamera(chaseCamera, aircraft.group, input.look, 1 / 60);
+      updateChaseCamera(chaseCamera, aircraft.group, input.look, 1 / 60, state.chaseDist);
       renderer.render(scene, chaseCamera);
+    }
+    // Storm lightning strobes: each cell's bolt flashes briefly on its own
+    // rhythm, so the thunderheads read as live weather, not dark blobs.
+    for (let i = 0; i < storms.length; i += 1) {
+      storms[i].bolt.visible = ((state.time * 7 + i * 1.7) % 1) < 0.09;
     }
   }
 
-  const api = { state, rings, aircraft, input, audio, reset, step, syncPlane, render, say };
+  const api = { state, rings, boostRings, storms, aircraft, input, audio, reset, step, syncPlane, render, say };
 
   // Main loop: fixed-step physics, render every frame.
   let last = performance.now();
@@ -295,7 +349,7 @@ export function createGame(seed) {
     stageShot(api, shot, seedParam);
     syncPlane();
     if (state.camera === 'cockpit') updateCockpitCamera(cockpitCamera, aircraft.group);
-    else placeChaseCamera(chaseCamera, aircraft.group, input.look);
+    else placeChaseCamera(chaseCamera, aircraft.group, input.look, state.chaseDist);
     updateHud(state);
     render();
     requestAnimationFrame(() => {

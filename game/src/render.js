@@ -75,10 +75,12 @@ export function createRenderer() {
 
 /** Snap the chase camera behind the plane (used on reset and for shots). `look`
  * swings it off-axis for a three-quarter rear view, the same offset the mouse
- * look applies while flying; {x: 0, y: 0} is dead behind. */
-export function placeChaseCamera(camera, plane, look = { x: 0, y: 0 }) {
+ * look applies while flying; {x: 0, y: 0} is dead behind. `dist` is how far
+ * back the camera sits — staged shots pull it closer so the aircraft fills
+ * the frame. */
+export function placeChaseCamera(camera, plane, look = { x: 0, y: 0 }, dist = 11.5) {
   const forward = new THREE.Vector3(0, 0, 1).applyQuaternion(plane.quaternion);
-  const back = forward.clone().multiplyScalar(-11.5);
+  const back = forward.clone().multiplyScalar(-dist);
   back.y += 4.0;
   const right = new THREE.Vector3(1, 0, 0).applyQuaternion(plane.quaternion);
   back.add(right.multiplyScalar(look.x * 6));
@@ -90,9 +92,9 @@ export function placeChaseCamera(camera, plane, look = { x: 0, y: 0 }) {
 }
 
 /** Chase camera: behind and above the plane, smoothed, with the mouse look offset. */
-export function updateChaseCamera(camera, plane, look, dt) {
+export function updateChaseCamera(camera, plane, look, dt, dist = 11.5) {
   const forward = new THREE.Vector3(0, 0, 1).applyQuaternion(plane.quaternion);
-  const back = forward.clone().multiplyScalar(-11.5);
+  const back = forward.clone().multiplyScalar(-dist);
   back.y += 4.0;
   // Mouse look swings the camera around the plane a little, never the plane itself.
   const right = new THREE.Vector3(1, 0, 0).applyQuaternion(plane.quaternion);
@@ -109,12 +111,13 @@ export function updateChaseCamera(camera, plane, look, dt) {
  * nose — and down just enough that the instrument panel fills the bottom of
  * the frame while the runway or rings stay ahead. The nose cone sits low in
  * the frame now (it used to swallow the centre), and the panel keeps its
- * full height. */
+ * full height. v4: the look-down eased from 7.5 to 5.5 m so the big beige
+ * nose triangle shrinks and the horizon sits higher in the windscreen. */
 export function updateCockpitCamera(camera, plane) {
   const offset = new THREE.Vector3(0, 1.6, 0.5).applyQuaternion(plane.quaternion);
   camera.position.copy(plane.position).add(offset);
   const forward = new THREE.Vector3(0, 0, 1).applyQuaternion(plane.quaternion);
   const target = camera.position.clone().add(forward.clone().multiplyScalar(40));
-  target.y -= 7.5;
+  target.y -= 5.5;
   camera.lookAt(target);
 }
